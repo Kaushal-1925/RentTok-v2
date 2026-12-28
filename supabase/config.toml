@@ -1,0 +1,64 @@
+# =============================================================================
+# Rentok — Supabase CLI configuration for the standard Docker-based local stack.
+#
+# UNVERIFIED ON THIS MACHINE (no Docker engine available here; see
+# docs/architecture/local-dev-environment.md). The verified native stack
+# (infra/scripts/dev-infra.sh) mirrors these ports and settings.
+#
+# Rentok's canonical migration pipeline is NOT `supabase db push`:
+#   0000_extensions.sql -> Prisma migrations (apps/api/prisma/migrations) -> 0001_rls.sql
+# Use this file for `supabase start` (local GoTrue/Storage/Studio containers) and for
+# `supabase functions`/`supabase gen types`-style tooling; apply schema via pnpm db:migrate.
+# =============================================================================
+project_id = "rentok"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[db]
+port = 54322
+shadow_port = 54320
+major_version = 17
+
+[db.pooler]
+enabled = false
+
+[studio]
+enabled = true
+port = 54323
+api_url = "http://localhost"
+
+[inbucket]
+enabled = true
+port = 54324
+
+[storage]
+enabled = true
+file_size_limit = "15MiB"
+
+[auth]
+enabled = true
+site_url = "http://localhost:3000"
+additional_redirect_urls = ["http://localhost:3000"]
+jwt_expiry = 3600
+enable_signup = true
+enable_refresh_token_rotation = true
+refresh_token_reuse_interval = 10
+minimum_password_length = 8
+enable_confirmations = false
+
+[auth.email]
+enable_signup = true
+double_confirm_changes = true
+enable_confirmations = false
+
+[auth.sms]
+enable_signup = false
+enable_confirmations = false
+
+[analytics]
+enabled = false

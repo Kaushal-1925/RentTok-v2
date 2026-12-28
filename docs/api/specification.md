@@ -1,0 +1,284 @@
+# Rentok — API Specification (Phase 0)
+
+REST API, base path `/api/v1`. OpenAPI 3.1 is generated from NestJS DTOs (Swagger UI at `/docs`), exported to `packages/api-contracts/openapi.json`, and the Dart client (`packages/api-client`) is generated from that artifact. This document is the human-readable contract; the generated spec is authoritative for field-level schemas.
+
+## 1. Conventions
+
+### Envelope
+Success (including collections):
+```json
+{ "data": { ... }, "meta": { } }
+```
+Collection `meta`: `{ "next_cursor": "string|null", "has_more": true|false }` (+ endpoint-specific extras like `total_estimate` only where cheap).
+
+Error:
+```json
+{ "error": { "code": "VALIDATION_ERROR", "message": "Human readable, safe", "details": [ { "field": "email", "issue": "must be an email" } ] } }
+```
+
+### Error codes
+| HTTP | Code | When |
+|---|---|---|
+| 400 | `VALIDATION_ERROR` | DTO/query validation failures |
+| 400 | `INVALID_STATE_TRANSITION` | Action not allowed from current status |
+| 401 | `UNAUTHORIZED` | Missing/invalid/expired token |
+| 403 | `FORBIDDEN` | Not owner/participant/role; `ACCOUNT_SUSPENDED` |
+| 404 | `NOT_FOUND` | Missing resource **or** no access (IDOR hiding) |
+| 409 | `CONFLICT` | Generic uniqueness conflicts (`DUPLICATE_APPLICATION`, `TENANCY_CONFLICT`, `ALREADY_EXISTS` in details) |
+| 413 | `PAYLOAD_TOO_LARGE` | Upload limits |
+| 415 | `UNSUPPORTED_MEDIA_TYPE` | Upload type checks |
+| 422 | `BUSINESS_RULE_VIOLATION` | e.g. review before completion, rent record on inactive tenancy |
+| 429 | `RATE_LIMITED` | Throttle buckets |
+| 500 | `INTERNAL_ERROR` | Sanitized; details only in logs/Sentry |
+
+`details` may carry `{ code, field, issue }` items; never stack traces, SQL, or PII.
+
+### Common rules
+- Auth header: `Authorization: Bearer <supabase access token>`. Public endpoints marked `public`.
+- IDs: UUID strings. Dates: `YYYY-MM-DD`. Timestamps: ISO-8601 UTC (`Z`). Money: integer paise fields (`*_paise`), `currency: "INR"`.
+- Pagination: cursor only. `?limit=` (default 20, max 50) + `?cursor=` (opaque base64url; invalid cursor → 400). Sort-dependent keyset.
+- Rate limits (initial): global 120 req/min/IP; `/auth/*` 10 req/min/IP; uploads 20 req/min/user; search 60 req/min/user.
+- Every mutation returns the updated resource representation. `DELETE` where present returns `204` or archive result (documented per endpoint).
+- Correlation: `x-request-id` accepted/echoed.
+
+### Roles
+`T` tenant, `L` landlord, `B` both, `A` admin, `auth` any authenticated user, `public` unauthenticated. A `both` account holds both capability sets; admin UI lives in a separate route area in the app (but same session).
+
+## 2. Authentication (`/auth`)
+
+Proxied to Supabase Auth (GoTrue). Response `data` for login/refresh/register is a session object: `{ access_token, refresh_token, token_type, expires_in, expires_at, user: { id, email, phone, role, profile: {...} } }`.
+
+| Method | Path | Auth | Request → Response notes |
+|---|---|---|---|
+| POST | `/auth/register` | public | `{ email, password, full_name, phone?, role: "tenant"\|"landlord"\|"both" }` → creates GoTrue user + `users` + `profiles` atomically (compensated). 201 session. 409 if email/phone exists. |
+| POST | `/auth/login` | public | `{ email, password }` → session. 401 invalid credentials; 403 `ACCOUNT_SUSPENDED`. |
+| POST | `/auth/logout` | auth | Revokes GoTrue session (refresh token invalidated). 204. |
+| POST | `/auth/refresh` | public | `{ refresh_token }` → new session. 401 invalid/expired. |
+| POST | `/auth/forgot-password` | public | `{ email }` → 202 always (no account enumeration). Sends GoTrue recovery email/log locally. |
+| POST | `/auth/reset-password` | public | `{ access_token (from recovery link), new_password }` → 200. |
+| POST | `/auth/verify-phone` | auth | `{ phone }` → 202 triggers OTP (GoTrue). Local dev test OTP documented in runbook. |
+| POST | `/auth/verify-phone/confirm` | auth | `{ phone, token }` → 200 sets `phone_verified=true`. |
+
+Sessions are stored by Flutter in secure storage; refresh is single-flight on 401. Access tokens are validated by every route's guard (JWKS or local HS256).
+
+## 3. Profiles
+
+| Method | Path | Auth | Notes |
+|---|---|---|---|
+| GET | `/profiles/me` | auth | Own profile + user (`email, phone, role, account_status`) + `notification_preferences` summary. |
+| PATCH | `/profiles/me` | auth | `{ full_name?, bio?, avatar? (multipart handled via /profiles/me/avatar later) , role?: "tenant"\|"landlord"\|"both" }` — role change allowed only among tenant/landlord/both; never to admin. |
+| GET | `/profiles/:id` | auth | Public card: `{ id, full_name, avatar_url, bio, verification_status, member_since, role_public? ("landlord"\|"tenant"\|""), active_listings_count? }`. No email/phone. |
+
+Public landlord profile payload for listing detail is embedded via `GET /listings/:id` (`landlord: { id, full_name, avatar_url, verification_status, member_since }`).
+
+## 4. Listings
+
+| Method | Path | Auth | Notes |
+|---|---|---|---|
+| GET | `/listings` | public | Collection for discovery (thin alias of `/search/listings` with defaults). |
+| GET | `/listings/:id` | public | Active listing detail (public view). Non-active listings return 404 unless caller is owner/admin (owner gets full view incl. `status`, `rejection_reason`). Increments view counter (async, optional). |
+| POST | `/listings` | L/B | Create `draft`. Body: title, description, property_type, listing_category, address fields (address_line, locality, landmark?, city, district, state, postal_code), latitude, longitude, monthly_rent_paise, security_deposit_paise, maintenance_charge_paise, maintenance_frequency, bedrooms?, bathrooms?, furnishing_status, floor_number?, total_floors?, area_sqft?, amenities[], house_rules?, tenant_preferences?, available_from, minimum_stay_months?, occupancy_limit, utilities_included, utilities_notes?, units?[{ label, unit_type, monthly_rent_override_paise?, occupancy_limit? }] (omitted ⇒ auto single unit). 201. |
+| PATCH | `/listings/:id` | owner L/B | Update editable fields. Editing while `active` keeps status but sets `pending_review` if commercial fields changed (rent/deposit/address/type). Editing `draft`/`rejected`/`paused` allowed. |
+| DELETE | `/listings/:id` | owner L/B | Allowed for `draft`/`rejected` (hard delete + photo cleanup) or `archived/rented` without active tenancy (archive). 409 if active/pending_review or linked non-terminal tenancy/application history exists → use status transitions. |
+| PATCH | `/listings/:id/status` | owner L/B (submit, pause, resume, archive) / admin (approve, reject) | Body `{ action: "submit"\|"pause"\|"resume"\|"archive"\|"approve"\|"reject", reason? }`. `submit`: draft/rejected/paused→pending_review (validates ≥1 photo, required fields). `approve`: pending_review→active (admin, sets published_at). `reject`: pending_review→rejected (admin, reason required). `pause`: active→paused. `resume`: paused→active (re-approval only if commercial fields changed). `archive`: →archived. `rented` set by system when unit locked / manual by owner. |
+| GET | `/listings/:id/availability` | public | `{ listing_id, status, available_from, units: [ { unit_id, label, unit_type, is_available, next_available_date, effective_rent_paise } ] }` — availability only, no tenancy details. |
+| POST | `/listings/:id/photos` | owner L/B | `multipart/form-data` `file` (+ optional `display_order`). Validates mime/size, stores, queues thumbnails. 201 photo. Max 15 photos/listing. |
+| DELETE | `/listings/:id/photos/:photoId` | owner L/B | Removes row + objects. 204. |
+
+**Public listing DTO (privacy):** `id, title, description, property_type, listing_category, locality, landmark, city, district, state, postal_code (first 3 digits + "•••"? — no: full PIN is acceptable publicly in India; kept), country, approx_latitude, approx_longitude (3-decimal rounded), monthly_rent_paise, security_deposit_paise, maintenance_charge_paise, maintenance_frequency, currency, bedrooms, bathrooms, furnishing_status, floor_number, total_floors, area_sqft, amenities, house_rules, tenant_preferences, available_from, minimum_stay_months, occupancy_limit, utilities_included, utilities_notes, status, published_at, photos[{ id, url, thumb_url, medium_url, display_order }], landlord{...}, units summary, rating_summary{ avg, count }`. Never: `address_line`, exact lat/lng, landlord email/phone.
+
+**Owner DTO** adds: full `address_line`, exact `latitude/longitude`, `status`, `rejection_reason`, `units` with IDs, counts (views, favourites).
+**Participants of an accepted application/active tenancy** receive exact address via the tenancy/application detail payload.
+
+## 5. Search
+
+`GET /search/listings` — public, cursor paginated.
+
+| Param | Type | Notes |
+|---|---|---|
+| `q` | string | FTS over title/locality/city/description (websearch_to_tsquery, simple config) |
+| `city`, `locality`, `postal_code` | string | Exact/trigram locality matching |
+| `latitude`, `longitude`, `radius_km` | number | All three required together; PostGIS `ST_DWithin` (1–50 km) |
+| `min_rent_paise`, `max_rent_paise` | int | Inclusive |
+| `property_type` | enum, repeatable | e.g. `flat,independent_room` |
+| `bedrooms` | int, repeatable | `0` allowed (studio/1RK) |
+| `furnishing` | enum, repeatable | |
+| `amenities` | string, repeatable | Must contain all (`@>`) |
+| `available_from` | date | Listings available on/before date |
+| `tenant_type` | enum | `family\|bachelor\|student\|working_professional` (matches `any` too) |
+| `sort` | enum | `relevance` (default when `q`), `newest` (default otherwise), `price_asc`, `price_desc`, `distance` (requires lat/lng) |
+| `limit`, `cursor` | | Pagination |
+
+Only `status='active'` listings. Response items = public listing DTO + `distance_km?`. Invalid combos (e.g. lat without lng) → 400. `meta.facets` optional in v1.1 — not in initial contract.
+
+## 6. Property visits
+
+| Method | Path | Auth | Notes |
+|---|---|---|---|
+| POST | `/visits` | T/B | `{ listing_id, unit_id?, requested_date, requested_time_slot, notes? }` → `requested`. Listing must be active; tenant cannot be the landlord; date not in past; no duplicate `requested` visit for same tenant+listing+date+slot. 201. Landlord notified. |
+| GET | `/visits` | auth | Caller's visits (as tenant or landlord). Filters: `role=tenant\|landlord`, `status`, `listing_id`; cursor pagination on `(requested_date, id)`. |
+| GET | `/visits/:id` | participant | Full detail incl. counterpart public card. Non-participant → 404. |
+| PATCH | `/visits/:id` | participant | Landlord: `{ action: "accept" }` → `accepted`; `{ action: "reject", reason? }` → `rejected`; `{ action: "reschedule", proposed_date, proposed_time_slot, note? }` → `rescheduled`. Tenant: `{ action: "accept_reschedule" }` → `accepted` (adopts proposed slot). Either participant: `{ action: "complete" }` on `accepted` → `completed`. |
+| POST | `/visits/:id/cancel` | participant | Allowed from `requested/accepted/rescheduled` → `cancelled`. Optional `reason`. |
+
+State machine: `requested → accepted | rejected | rescheduled | cancelled`; `rescheduled → accepted | rejected | cancelled`; `accepted → completed | cancelled`. Each transition: realtime `visit:updated` to both user rooms + in-app notification + audit log.
+
+## 7. Rental applications
+
+| Method | Path | Auth | Notes |
+|---|---|---|---|
+| POST | `/applications` | T/B (not the listing's landlord) | `{ listing_id, unit_id?, proposed_move_in_date, proposed_duration_months (1–60), proposed_rent_paise, tenant_message? (≤1500 chars) }` → `pending`. Listing active; unit resolved (single-unit auto; multi-unit requires `unit_id`); `proposed_move_in_date >= available_from` (or today); duplicate active application for same tenant+unit → 409 `DUPLICATE_APPLICATION`. 201; landlord notified (`application:created`). |
+| GET | `/applications` | auth | Caller's applications (as tenant and/or landlord). Filters: `role=tenant\|landlord`, `status`, `listing_id`; cursor on `(created_at DESC, id DESC)`. |
+| GET | `/applications/:id` | participant | Detail incl. listing summary, counterpart public card, and (for landlord or once accepted) tenant message; exact address included only when `accepted` and caller is participant. |
+| PATCH | `/applications/:id` | tenant (message/terms while pending/under_review); landlord (mark `under_review`) | Tenant: `{ tenant_message?, proposed_move_in_date?, proposed_duration_months?, proposed_rent_paise? }` while `pending`. Landlord: `{ action: "start_review" }` `pending → under_review`. |
+| POST | `/applications/:id/accept` | listing landlord | Single transaction: lock unit → verify state (`pending\|under_review`) → conflict check (active/pending_agreement tenancy overlap) → application `accepted`, `decided_at` → create tenancy `pending_agreement` snapshotting terms (`start_date=proposed_move_in_date`, `end_date = start + duration - 1 day`, rent/deposit/maintenance from listing+unit, `terms` from listing defaults) → reject? **No** — other applications remain as-is until tenant withdraws or they expire (landlord may reject manually). → audit log → notify tenant (`application:updated`, `tenancy:updated`). Returns `{ application, tenancy }`. 409 `TENANCY_CONFLICT` on overlap. |
+| POST | `/applications/:id/reject` | listing landlord | `{ reason? }`; from `pending\|under_review` → `rejected`. Tenant notified. |
+| POST | `/applications/:id/withdraw` | applicant tenant | From `pending\|under_review` → `withdrawn`. Landlord notified. |
+
+Only the listing's landlord can accept/reject; tenant can never accept or reject (tested).
+
+## 8. Tenancies
+
+| Method | Path | Auth | Notes |
+|---|---|---|---|
+| POST | `/tenancies` | — | Not exposed for arbitrary creation; tenancies arise only from `POST /applications/:id/accept`. (Contract keeps `GET`/`PATCH` only — documented deviation from the listed `POST /tenancies` to guarantee the business invariant.) |
+| GET | `/tenancies` | auth | Caller's tenancies (tenant or landlord). Filters: `role`, `status`; cursor `(created_at DESC, id DESC)`. |
+| GET | `/tenancies/:id` | participant (or admin) | Full detail: terms, unit, listing with **exact address**, counterpart public card + contact (phone revealed once tenancy exists — both parties have agreed to proceed; documented privacy rule), agreement document signed URL, rent-record summary. |
+| PATCH | `/tenancies/:id` | participant, status `pending_agreement` only | `{ start_date?, end_date?, monthly_rent_paise?, security_deposit_paise?, maintenance_charge_paise?, maintenance_frequency?, terms? }` — anytime before activation; **clears both confirmations** and writes audit log. After activation only `end_date` extension via `PATCH` (resets nothing) — other changes require termination + new tenancy. |
+| POST | `/tenancies/:id/confirm-terms` | participant | `pending_agreement` only. Sets caller's `*_confirmed_at`. Also accepts multipart `agreement` PDF (optional) → sets `agreement_document_path`, `agreement_status='uploaded'`. When both confirmed: `tenancy_status='active'`, `activated_at=now()`, `agreement_status='signed'` if a document was uploaded else stays; listing's unit locked (constraint), listing → `rented` if no other units available; notifications + `tenancy:updated`. |
+| POST | `/tenancies/:id/terminate` | participant | `{ reason }`. From `active` (or `pending_agreement` → cancel). Sets `terminated`, `terminated_at`, `termination_reason`; releases unit; listing back to `active` if it was `rented` and lease still valid; both parties notified; requires confirmation? No — one party may terminate with reason recorded (audit log); counterpart notified. |
+| POST | `/tenancies/:id/complete` | either participant | From `active` → `completed` with `end_date = LEAST(actual end, today)` when earlier than planned (or keeps planned end date). Releases unit, listing back to `active`. Enables reviews. |
+
+State machine: `pending_agreement → active` (both confirm) `| terminated` (cancel/expiry); `active → completed | terminated`; `disputed` set by admin from `active` only, resolved back to `active|terminated|completed` by admin. Confirmation TTL job terminates unconfirmed tenancies after `TENANCY_CONFIRMATION_TTL_DAYS` (default 7) with reason `confirmation_expired`.
+
+## 9. Rent records
+
+All endpoints under tenancy for creation/listing, top-level for item actions. Participation required on every call.
+
+| Method | Path | Auth | Notes |
+|---|---|---|---|
+| POST | `/tenancies/:id/rent-records` | participant of tenancy (status `active` or `completed`) | `{ amount_paise > 0, rental_period_start, rental_period_end (≥ start), payment_date (not future), payment_method, transaction_reference?, notes?, receipt? (multipart optional PDF/JPG/PNG) }` → `reported`, `reported_by=caller`. Counterpart notified (`rent_record_updated`). 201. |
+| GET | `/tenancies/:id/rent-records` | participant | List, cursor `(rental_period_start DESC, id DESC)`, optional `status` filter. |
+| GET | `/rent-records/:id` | participant | Detail incl. signed receipt URL (short-lived). |
+| POST | `/rent-records/:id/acknowledge` | participant who is **not** `reported_by` | `reported|disputed → acknowledged`; sets `acknowledged_by/at`. Notifies reporter. |
+| POST | `/rent-records/:id/dispute` | participant who is **not** `reported_by` | `{ note (required) }`; `reported → disputed`. Reporter notified. |
+| POST | `/rent-records/:id/correct` | original reporter | `{ ...same fields as create, notes required }` → original `cancelled`, new record `reported` with `replaces_record_id`. Notifies counterpart. |
+
+No payment-collection/verification endpoints exist. Responses include `"verified": false`-equivalent semantics: `acknowledgement_status` + statement `"Rentok does not verify payments"` is rendered by clients; API never returns a `verified` flag.
+
+## 10. Conversations & messages
+
+| Method | Path | Auth | Notes |
+|---|---|---|---|
+| GET | `/conversations` | auth | Caller's conversations, cursor `(last_message_at DESC NULLS LAST, id DESC)`; items: listing summary, counterpart public card, last message preview, unread count. |
+| POST | `/conversations` | T/B (tenant side) | `{ listing_id, message? }` → find-or-create by unique `(listing_id, tenant_id, landlord_id)`; tenant must not be listing landlord; listing active (or existing conversation). Optional first message persisted + broadcast. 200 existing / 201 created. |
+| GET | `/conversations/:id/messages` | participant | Cursor history `(created_at DESC, id DESC)`; supports `?after=<messageId>` for reconnect resync (ascending). Max 100 per page. |
+| POST | `/conversations/:id/messages` | participant | `{ body (1..4000 chars, or attachment via multipart with optional body) }` → persists, updates `last_message_at`, emits `message:new` to `conversation:{id}` room + counterpart `user:{id}` notification (push if offline prefs allow). 201. |
+| POST | `/conversations/:id/read` | participant | Marks counterpart messages in conversation as read (up to optional `message_id`); emits `message:read`. Returns `{ unread_count: 0 }`. |
+
+Socket.IO (namespace `/chat`): handshake `auth.token`; client emits `conversation:join { conversationId }` (server verifies participation, joins `conversation:{id}` or acks error), `typing:start|stop { conversationId }` relayed to the room. Server events: `message:new`, `message:read`, `typing:start`, `typing:stop`.
+
+## 11. Favorites
+
+| Method | Path | Auth | Notes |
+|---|---|---|---|
+| GET | `/favorites` | auth | Caller's favorites with listing summaries (public DTO + `favorited_at`); cursor `(created_at DESC, id DESC)`; archived/inactive listings shown with `status` marker + `is_available=false`. |
+| POST | `/favorites/:listingId` | auth | Idempotent: creates (201) or returns existing (200). Listing must exist and be visible. |
+| DELETE | `/favorites/:listingId` | auth | Idempotent 204. |
+
+## 12. Reviews
+
+| Method | Path | Auth | Notes |
+|---|---|---|---|
+| POST | `/reviews` | participant of a `completed` tenancy | `{ tenancy_id, rating (1–5), comment? (≤1000) }`; reviewee derived server-side (the other party) — never client-supplied. Duplicate → 409. Tenancy not completed → 422 `BUSINESS_RULE_VIOLATION`. 201. |
+| GET | `/listings/:id/reviews` | public | Reviews received by the listing's landlord, cursor `(created_at DESC, id DESC)`; items: rating, comment, reviewer public card (`first name + initial` style: `full_name` shortened client-side? API returns `reviewer: { display_name, avatar_url? }`), created_at, tenancy duration months. |
+| GET | `/users/:id/reviews` | auth | Reviews received by a user (rental history reputation). |
+
+## 13. Notifications
+
+| Method | Path | Auth | Notes |
+|---|---|---|---|
+| GET | `/notifications` | auth | Caller's notifications, cursor `(created_at DESC, id DESC)`; optional `?unread=true`, `?after=<id>` resync. |
+| GET | `/notifications/unread-count` | auth | `{ count }` for badges. |
+| POST | `/notifications/:id/read` | owner | Sets `read_at` (idempotent). Returns updated item. |
+| POST | `/notifications/read-all` | auth | Marks all unread read. Returns `{ updated }`. |
+| GET | `/notifications/preferences` | auth | `{ defaults, types: { "<type>": { in_app, push } } }`. |
+| PATCH | `/notifications/preferences` | auth | Partial upsert of per-type flags. |
+| POST | `/notifications/device-tokens` | auth | `{ token, platform }` upsert. |
+| DELETE | `/notifications/device-tokens/:token` | owner | Remove on logout/uninstall. |
+
+Socket.IO namespace `/notifications`: server emits `notification:new` to `user:{id}` room. Namespace `/applications`: `application:created`, `application:updated`, `visit:updated`, `tenancy:updated` to participant `user:{id}` rooms.
+
+## 14. Reports
+
+| Method | Path | Auth | Notes |
+|---|---|---|---|
+| POST | `/reports` | auth | `{ listing_id? , reported_user_id?, reason: "fraud"\|"spam"\|"misleading"\|"harassment"\|"inappropriate"\|"other", description (10..2000) }` — at least one target, not self, target exists. 201. |
+| GET | `/reports/me` | auth | Caller's submitted reports with status (cursor). |
+
+## 15. Administration (`/admin`, all `A` + audit-logged)
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/admin/stats` | `{ users{total,active,suspended}, listings{total,active,pending_review}, applications{total,by_status}, tenancies{active,completed}, reports{open}, new_users_7d, new_listings_7d }` |
+| GET | `/admin/users` | Filters `role, status, q(email/phone/name)`; cursor. Never returns password/auth secrets; exposes `auth_user_id` only to admin UI for support. |
+| GET | `/admin/users/:id` | Detail + recent audit entries. |
+| POST | `/admin/users/:id/suspend` | `{ reason }` (not self, not other admins). Kills sessions (GoTrue admin) + blocks API. |
+| POST | `/admin/users/:id/reactivate` | Clears suspension. |
+| POST | `/admin/users/:id/role` | `{ role: "tenant"\|"landlord"\|"both" }` — never grants/removes `admin` via API; admin role managed by seed/ops. |
+| GET | `/admin/listings` | Filters `status` (default `pending_review`), `city`, `q`; cursor; full owner view incl. exact address. |
+| POST | `/admin/listings/:id/approve` | `pending_review → active`. |
+| POST | `/admin/listings/:id/reject` | `{ reason }` required; `pending_review → rejected`. |
+| POST | `/admin/listings/:id/archive` | Emergency takedown `{ reason }`. |
+| GET | `/admin/verifications` | Queue of profiles with `verification_status='pending'`. |
+| POST | `/admin/verifications/:userId/review` | `{ decision: "verified"\|"rejected", note? }`; views documents through short-lived signed URLs only. |
+| GET | `/admin/reports` | Filter `status, reason`; cursor. |
+| PATCH | `/admin/reports/:id` | `{ status: "under_review"\|"resolved"\|"dismissed", resolution_note? }`; may chain suspend/archive actions manually. |
+| GET | `/admin/audit-logs` | Filters `actor_id, resource_type, resource_id, action, from, to`; cursor `(created_at DESC, id DESC)`. |
+| GET | `/admin/tenancies` | Read-only oversight, filters `status`, cursor. |
+
+Every admin mutation runs in a transaction with its `audit_logs` insert. Admin routes assert `role='admin'` from DB.
+
+## 16. Verification & documents (user-facing)
+
+| Method | Path | Auth | Notes |
+|---|---|---|---|
+| POST | `/profiles/me/verification` | auth | Submit verification request `{ document_type: "aadhaar"\|"pan"\|"passport"\|"driving_license", document }` (multipart, private bucket). Sets `verification_status='pending'`. Admin reviews. Only last-4 or masked id number stored. *Deferred to Phase 7 in UI; endpoint contract fixed here.* |
+
+## 17. Realtime event payloads (Socket.IO)
+
+| Event | Namespace → room | Payload |
+|---|---|---|
+| `message:new` | `/chat` → `conversation:{id}` | `{ message: Message, conversation_id }` |
+| `message:read` | `/chat` → `conversation:{id}` | `{ conversation_id, reader_id, up_to_message_id, read_at }` |
+| `typing:start` / `typing:stop` | `/chat` → `conversation:{id}` (broadcast excl. sender) | `{ conversation_id, user_id }` |
+| `application:created` | `/applications` → `user:{landlordId}` | `{ application: ApplicationSummary }` |
+| `application:updated` | `/applications` → `user:{tenantId}` (and landlord copy) | `{ application: ApplicationSummary, tenancy_id? }` |
+| `visit:updated` | `/applications` → `user:{tenantId}`, `user:{landlordId}` | `{ visit: VisitSummary }` |
+| `tenancy:updated` | `/applications` → both parties | `{ tenancy: TenancySummary }` |
+| `notification:new` | `/notifications` → `user:{id}` | `{ notification: Notification }` |
+
+All events are emitted **after** the DB commit. Clients treat events as hints: canonical state comes from REST; reconnect flow = re-auth → rejoin rooms → REST resync (`after`/`updated_at` cursors).
+
+## 18. OpenAPI & client generation workflow
+
+1. NestJS boots with `@nestjs/swagger` CLI plugin (DTO metadata from decorators).
+2. `pnpm --filter api openapi:export` writes `packages/api-contracts/openapi.json` (deterministic, sorted keys).
+3. `packages/api-client`: `openapi-generator-cli` (dart-dio template; Dio-based) generates typed API classes + Freezed/json_serializable models; `build_runner` executes codegen. Output committed.
+4. CI: regenerate and fail on diff (`git diff --exit-code`) → no contract drift. Contract-breaking changes require versioned endpoint additions (`/api/v1` stays backward compatible; breaking changes → `/api/v2`).
+5. Flutter only consumes `packages/api-client` + `api-contracts`; no hand-written duplicate DTOs.
+
+## 19. Critical security scenarios mapped to contract/tests
+
+| # | Scenario | Enforcement |
+|---|---|---|
+| 1 | Tenant cannot accept their own application | `POST /applications/:id/accept` requires caller = listing landlord |
+| 2 | Landlord cannot modify another landlord's listing | `PATCH/DELETE/photos/status` ownership check → 404 for non-owner (no existence leak) |
+| 3 | Tenant cannot read another tenant's application | `GET /applications/:id` participant check |
+| 4 | No access to private tenancy document without authorization | Private bucket + signed URL issued only to participants |
+| 5 | Two applications cannot create conflicting tenancies | Row lock + conflict check + exclusion constraint |
+| 6 | Tenant cannot record payment on another's tenancy | `POST /tenancies/:id/rent-records` participation check |
+| 7 | Landlord cannot acknowledge another landlord's rent record | Acknowledge requires participation and `reported_by <> caller` |
+| 8 | Reported payment never auto-verified | No verified state exists; tests assert `acknowledgement_status` stays `reported` until counterpart acts |
+| 9 | Duplicate applications handled | Partial unique index + 409 `DUPLICATE_APPLICATION` |
+| 10 | Socket cannot join unauthorized rooms | Server-side room join authorization against DB participation |

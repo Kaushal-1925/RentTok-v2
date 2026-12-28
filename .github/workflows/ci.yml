@@ -1,0 +1,142 @@
+# =============================================================================
+# Rentok — API verification pipeline (GitHub Actions).
+# NOTE: authored from the same steps verified locally; the workflow itself has not
+# been executed on GitHub-hosted runners yet (no remote configured).
+# =============================================================================
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_ENV: test
+  DATABASE_URL: postgresql://rentok_api:rentok_dev_password@127.0.0.1:54322/rentok?schema=public
+  TEST_DATABASE_URL: postgresql://rentok_api:rentok_dev_password@127.0.0.1:54322/rentok_test?schema=public
+  POSTGRES_ADMIN_URL: postgresql://postgres:postgres@127.0.0.1:54322/rentok
+  REDIS_URL: redis://127.0.0.1:6379
+  SUPABASE_AUTH_URL: http://127.0.0.1:9999
+  SUPABASE_JWT_SECRET: rentok-local-dev-jwt-secret-change-me-32bytes-min-0001
+  SUPABASE_JWT_ISSUER: http://127.0.0.1:9999/auth/v1
+  SUPABASE_JWT_AUDIENCE: authenticated
+  STORAGE_DRIVER: local
+  STORAGE_LOCAL_DIR: .data/storage
+  STORAGE_SIGNING_SECRET: rentok-local-dev-storage-secret-change-me-0002
+  LOG_LEVEL: silent
+
+jobs:
+  api:
+    name: API — lint, typecheck, tests, schema
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    services:
+      postgres:
+        image: postgis/postgis:18-3.6
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: rentok
+        ports:
+          - 54322:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d rentok"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+      redis:
+        image: redis:8-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Unit tests
+        run: pnpm test
+
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+
+      - name: Bootstrap roles, test database and auth.uid() shim
+        run: |
+          psql "$POSTGRES_ADMIN_URL" -v ON_ERROR_STOP=1 <<'SQL'
+            DO $$
+            BEGIN
+              IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'rentok_api') THEN
+                CREATE ROLE rentok_api LOGIN PASSWORD 'rentok_dev_password';
+              END IF;
+              IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'authenticated') THEN
+                CREATE ROLE authenticated NOLOGIN;
+              END IF;
+              IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'anon') THEN
+                CREATE ROLE anon NOLOGIN;
+              END IF;
+            END
+            $$;
+            GRANT authenticated, anon TO rentok_api;
+            CREATE DATABASE rentok_test OWNER rentok_api;
+          SQL
+          for db in rentok rentok_test; do
+            psql "postgresql://postgres:postgres@127.0.0.1:54322/$db" -v ON_ERROR_STOP=1 <<'SQL'
+              CREATE SCHEMA IF NOT EXISTS auth;
+              GRANT USAGE ON SCHEMA public TO authenticated, anon;
+              GRANT USAGE ON SCHEMA auth TO authenticated, anon;
+              CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$
+                SELECT COALESCE(
+                  NULLIF(current_setting('request.jwt.claim.sub', true), ''),
+                  (NULLIF(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub')
+                )::uuid
+              $$;
+              GRANT EXECUTE ON FUNCTION auth.uid() TO authenticated, anon;
+            SQL
+          done
+
+      - name: Apply database pipeline (extensions -> Prisma migrations -> RLS) to both databases
+        run: |
+          for db in rentok rentok_test; do
+            psql "postgresql://postgres:postgres@127.0.0.1:54322/$db" -v ON_ERROR_STOP=1 -q \
+              -f supabase/migrations/0000_extensions.sql
+            (cd apps/api && DATABASE_URL="postgresql://rentok_api:rentok_dev_password@127.0.0.1:54322/$db?schema=public" \
+              pnpm exec prisma migrate deploy)
+            psql "postgresql://rentok_api:rentok_dev_password@127.0.0.1:54322/$db" -v ON_ERROR_STOP=1 -q \
+              -f supabase/migrations/0001_rls.sql
+          done
+
+      # GoTrue is not provisioned in this workflow yet, so test/gotrue.int-spec.ts self-skips
+      # when the auth server is unreachable (it runs fully on local dev machines via `pnpm infra:up`).
+      - name: Integration tests
+        run: pnpm --filter @rentok/api test:integration
+
+      - name: OpenAPI contract check
+        run: pnpm openapi:check

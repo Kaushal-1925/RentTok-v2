@@ -1,0 +1,10 @@
+{
+  "name": "@rentok/api-contracts",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Rentok OpenAPI contract artifact (generated from the NestJS API; do not edit by hand)",
+  "files": ["openapi.json"],
+  "exports": {
+    "./openapi.json": "./openapi.json"
+  }
+}

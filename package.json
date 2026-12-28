@@ -1,0 +1,34 @@
+{
+  "name": "rentok",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Rentok — India-first long-term room & flat rental marketplace (monorepo root)",
+  "license": "UNLICENSED",
+  "packageManager": "pnpm@10.34.10",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "infra:install": "bash infra/scripts/dev-infra.sh install",
+    "infra:up": "bash infra/scripts/dev-infra.sh up",
+    "infra:down": "bash infra/scripts/dev-infra.sh down",
+    "infra:status": "bash infra/scripts/dev-infra.sh status",
+    "db:migrate": "bash infra/scripts/db-migrate.sh",
+    "db:reset": "bash infra/scripts/dev-infra.sh reset-db",
+    "db:seed": "pnpm --filter @rentok/api db:seed",
+    "api:dev": "pnpm --filter @rentok/api dev",
+    "api:build": "pnpm --filter @rentok/api build",
+    "api:start": "pnpm --filter @rentok/api start",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "test:integration": "bash infra/scripts/test-integration.sh",
+    "openapi:export": "pnpm --filter @rentok/api openapi:export",
+    "openapi:check": "bash infra/scripts/check-openapi.sh"
+  },
+  "devDependencies": {
+    "turbo": "2.11.17",
+    "typescript": "5.9.3"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "name": "@rentok/config",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Shared TypeScript / ESLint / Prettier configuration presets for Rentok JS packages",
+  "exports": {
+    "./tsconfig.base.json": "./tsconfig.base.json",
+    "./eslint.config.base.mjs": "./eslint.config.base.mjs"
+  },
+  "dependencies": {
+    "@eslint/js": "10.0.1",
+    "eslint-config-prettier": "10.2.0",
+    "typescript-eslint": "8.77.0"
+  },
+  "peerDependencies": {
+    "eslint": "^10.0.0",
+    "typescript": "^5.9.0"
+  }
+}

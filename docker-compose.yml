@@ -1,0 +1,92 @@
+# =============================================================================
+# Rentok — Docker Compose local infrastructure (standard path for Docker hosts).
+#
+# UNVERIFIED ON THIS MACHINE: the primary development machine for this phase has no
+# Docker engine, so this file could not be executed here. The native, rootless stack
+# (`bash infra/scripts/dev-infra.sh up`) is the verified equivalent and uses the same
+# ports, credentials and env variables.
+#
+#   docker compose up -d db redis auth-migrate auth
+#   pnpm db:migrate                 # extensions -> Prisma migrations -> RLS (host psql)
+#   pnpm db:seed
+#   pnpm api:dev
+# =============================================================================
+name: rentok
+
+services:
+  db:
+    image: postgis/postgis:18-3.6
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: rentok
+    ports:
+      - '54322:5432'
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infra/docker/initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres -d rentok']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:8-alpine
+    restart: unless-stopped
+    command: ['redis-server', '--appendonly', 'no', '--save', '']
+    ports:
+      - '6379:6379'
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # One-shot GoTrue schema migration (mirrors `auth migrate` in the native stack).
+  auth-migrate:
+    image: supabase/gotrue:v2.200.0
+    entrypoint: ['auth']
+    command: ['migrate']
+    environment: &gotrue-env
+      GOTRUE_API_HOST: 0.0.0.0
+      GOTRUE_API_PORT: '9999'
+      API_EXTERNAL_URL: http://localhost:9999
+      GOTRUE_DB_DRIVER: postgres
+      GOTRUE_DB_DATABASE_URL: postgres://postgres:postgres@db:5432/rentok?sslmode=disable&search_path=auth
+      GOTRUE_SITE_URL: http://localhost:3000
+      GOTRUE_JWT_SECRET: ${SUPABASE_JWT_SECRET:-rentok-local-dev-jwt-secret-change-me-32bytes-min-0001}
+      GOTRUE_JWT_EXP: '3600'
+      GOTRUE_JWT_AUD: authenticated
+      GOTRUE_JWT_DEFAULT_GROUP_NAME: authenticated
+      GOTRUE_JWT_ADMIN_ROLES: service_role
+      GOTRUE_DISABLE_SIGNUP: 'false'
+      GOTRUE_MAILER_AUTOCONFIRM: 'true'
+      GOTRUE_SMS_AUTOCONFIRM: 'true'
+      GOTRUE_LOG_LEVEL: info
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: 'no'
+
+  auth:
+    image: supabase/gotrue:v2.200.0
+    entrypoint: ['auth']
+    command: ['serve']
+    environment: *gotrue-env
+    ports:
+      - '9999:9999'
+    depends_on:
+      db:
+        condition: service_healthy
+      auth-migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:9999/health || exit 1']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  pgdata:
