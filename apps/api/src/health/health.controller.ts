@@ -2,6 +2,7 @@ import { access, mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { Controller, Get, HttpStatus, Res } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Public } from '../common/auth';
 import { AppConfigService } from '../common/config/app-config.service';
 import { RawResponse } from '../common/http/raw-response.decorator';
 import { RedisService } from '../common/redis/redis.service';
@@ -16,6 +17,7 @@ interface CheckResult {
   detail?: string;
 }
 
+@Public()
 @ApiTags('health')
 @Controller('health')
 export class HealthController {

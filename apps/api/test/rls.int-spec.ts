@@ -102,6 +102,18 @@ describe('Row-level security policies (integration)', () => {
     expect(rows.map((row) => row.id)).toEqual([fx.tenantId]);
   });
 
+  it('lets authenticated users read only their own profiles row', async () => {
+    const own = await asRole(prisma, 'authenticated', { sub: fx.tenantAuthId }, (tx) =>
+      tx.$queryRaw<{ user_id: string }[]>`SELECT user_id FROM profiles`,
+    );
+    expect(own.map((row) => row.user_id)).toEqual([fx.tenantId]);
+
+    const other = await asRole(prisma, 'authenticated', { sub: fx.landlordAuthId }, (tx) =>
+      tx.$queryRaw<{ user_id: string }[]>`SELECT user_id FROM profiles`,
+    );
+    expect(other.map((row) => row.user_id)).toEqual([fx.landlordId]);
+  });
+
   it('returns no rows for an authenticated token with no matching user', async () => {
     const rows = await asRole(prisma, 'authenticated', { sub: randomUUID(), role: 'authenticated' }, (tx) =>
       tx.$queryRaw<{ id: string }[]>`SELECT id FROM users`,

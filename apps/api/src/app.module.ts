@@ -5,11 +5,16 @@ import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule, type ThrottlerModuleOptions } from '@nestjs/throttler';
 import { ThrottlerStorageRedisService } from '@nest-lab/throttler-storage-redis';
 import { LoggerModule } from 'nestjs-pino';
+import { AuditModule } from './audit/audit.module';
+import { AuthModule } from './auth/auth.module';
+import { JwtAuthGuard } from './common/auth';
 import { AppConfigModule } from './common/config/app-config.module';
 import { AppConfigService } from './common/config/app-config.service';
 import { RedisModule } from './common/redis/redis.module';
 import { HealthModule } from './health/health.module';
 import { PrismaModule } from './prisma/prisma.module';
+import { ProfilesModule } from './profiles/profiles.module';
+import { UsersModule } from './users/users.module';
 
 const REQUEST_ID_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
 
@@ -34,11 +39,10 @@ function resolvePrettyTransport(config: AppConfigService): PrettyTransport | und
 }
 
 function buildThrottlerOptions(config: AppConfigService): ThrottlerModuleOptions {
+  // One global bucket (120 req/min/IP); stricter per-route buckets (e.g. /auth 10 req/min)
+  // override it with @Throttle() on the controller.
   const base: ThrottlerModuleOptions = {
-    throttlers: [
-      { name: 'default', ttl: 60_000, limit: config.isTest ? 10_000 : 120 },
-      { name: 'auth', ttl: 60_000, limit: config.isTest ? 10_000 : 10 },
-    ],
+    throttlers: [{ name: 'default', ttl: 60_000, limit: config.isTest ? 10_000 : 120 }],
     errorMessage: 'Too many requests. Please try again later.',
   };
   if (config.isOpenApiExport) {
@@ -82,8 +86,15 @@ function buildThrottlerOptions(config: AppConfigService): ThrottlerModuleOptions
     }),
     PrismaModule,
     RedisModule,
+    AuditModule,
+    UsersModule,
+    AuthModule,
+    ProfilesModule,
     HealthModule,
   ],
-  providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
+  providers: [
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_GUARD, useClass: JwtAuthGuard },
+  ],
 })
 export class AppModule {}

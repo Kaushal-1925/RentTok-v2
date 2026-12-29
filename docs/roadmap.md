@@ -28,7 +28,7 @@ No application code written. No repository scaffolding yet.
 - Lint, typecheck, unit tests pass; one integration test touches Postgres, Redis and GoTrue.
 - OpenAPI export + contract check run in CI pipeline script.
 
-## Phase 2 — Authentication & profiles
+## Phase 2 — Authentication & profiles — **COMPLETE (awaiting approval)**
 
 **Scope:** `/auth/*` proxy endpoints over GoTrue (register/login/logout/refresh/forgot/reset/verify-phone+confirm) with compensating provisioning; JWT guard (HS256 local / JWKS config), suspension handling; JIT provisioning; `users`, `profiles` modules; `GET/PATCH /profiles/me`, `GET /profiles/:id`; role transitions; RLS enabled + `authenticated`/`anon` policies for users/profiles; audit log base.
 

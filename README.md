@@ -2,7 +2,7 @@
 
 India-first long-term room & flat rental marketplace. Tenants discover homes, contact landlords, schedule visits, apply for rentals and manage tenancies. Rent is paid directly between tenant and landlord — Rentok keeps optional rent records, it never processes payments.
 
-**Status:** Phase 1 — project foundation (API skeleton, database schema + migrations + RLS, local infra, seed, tests, OpenAPI export). See [docs/roadmap.md](docs/roadmap.md).
+**Status:** Phase 2 — authentication & profiles (GoTrue-backed `/auth/*`, global JWT guard with JIT provisioning and suspension handling, `/profiles` endpoints, audit log, RLS + integration tests, OpenAPI export). Phase 1 foundation is complete. See [docs/roadmap.md](docs/roadmap.md).
 
 ## Stack
 

@@ -116,15 +116,49 @@ GoTrue using `TEST_DATABASE_URL` (mapped to `DATABASE_URL` by `test/setup-env.ts
 - `database.int-spec.ts` — extensions, 18 tables with RLS enabled, curated views, raw-SQL objects, geography/FTS triggers, CHECK enforcement.
 - `rls.int-spec.ts` — `anon` denied; `authenticated` sees only own rows/curated views; no direct writes.
 - `gotrue.int-spec.ts` — GoTrue health, service_role JWT minting from `SUPABASE_JWT_SECRET`, admin create + password login.
+- `auth.int-spec.ts` — auth + profiles e2e against local GoTrue: register/login/refresh/logout, forgot/reset password via recovery link, phone verification, JIT provisioning, suspension blocks, profile privacy and audit rows.
 
-## 6. OpenAPI contract
+## 6. Authentication in local development
+
+- `/api/v1/auth/*` proxies Supabase Auth (GoTrue on `127.0.0.1:9999`). Every other route requires
+  `Authorization: Bearer <access token>` unless marked `@Public()` (health, docs).
+- JWT validation: HS256 with `SUPABASE_JWT_SECRET` locally (GoTrue's local tokens carry no `iss`);
+  setting `SUPABASE_JWKS_URL` (with `SUPABASE_JWT_ISSUER`) switches to JWKS RS256/ES256 verification
+  with key caching. Only tokens with `role: "authenticated"` are accepted — `service_role` tokens are rejected.
+- Accounts are provisioned lazily: if a GoTrue identity has no `users` row (e.g. created via the GoTrue
+  admin API), the first authenticated request creates `users` + `profiles` and audits `user.jit_provisioned`.
+- Suspended accounts (`users.account_status = 'suspended'`) receive `403 ACCOUNT_SUSPENDED` on login,
+  refresh and every authenticated request (the guard checks the DB on each call); the public profile
+  endpoint returns 404.
+- Rate limits: global `default` 120 req/min/IP; `/auth/*` 10 req/min/IP (both effectively unlimited
+  when `NODE_ENV=test`).
+- Refresh tokens rotate on every refresh (GoTrue runs with `GOTRUE_SECURITY_REFRESH_TOKEN_ROTATION_ENABLED=true`).
+  Clients must always persist the latest refresh token. `POST /auth/logout` revokes the session; until
+  then GoTrue may still accept older refresh tokens from the same session (reuse grace), so do not
+  treat an old refresh token as a revocation signal.
+- Email flows: local GoTrue runs with `GOTRUE_MAILER_AUTOCONFIRM=true` and no SMTP, so registration
+  returns a session immediately and `POST /auth/forgot-password` always returns 202 without sending mail.
+  To exercise the reset flow, generate a recovery link through GoTrue's admin API:
+
+  ```bash
+  bash infra/scripts/local-recovery-link.sh tenant@rentok.local
+  ```
+
+  Follow the printed link: GoTrue responds `303` with `#access_token=...` in the `Location` fragment;
+  pass that token as `access_token` to `POST /api/v1/auth/reset-password`.
+- Phone verification: local GoTrue uses `GOTRUE_SMS_AUTOCONFIRM=true` and has no SMS provider.
+  `POST /auth/verify-phone` stores the number on GoTrue (auto-confirmed) and returns 202;
+  `POST /auth/verify-phone/confirm` then sets `profiles.phone_verified=true` for that same number.
+  Production relies on GoTrue's SMS OTP verification.
+
+## 7. OpenAPI contract
 
 `pnpm openapi:export` boots the Nest app in export mode (`RENTOK_EXPORT=1`, no DB/Redis connections
 required) and writes `packages/api-contracts/openapi.json`. `pnpm openapi:check` regenerates and
 diffs it; CI fails on drift. The Dart client (`packages/api-client`) will be generated from this
 artifact once Flutter/Dart tooling is available.
 
-## 7. Troubleshooting
+## 8. Troubleshooting
 
 | Symptom | Cause / fix |
 |---|---|
@@ -137,7 +171,7 @@ artifact once Flutter/Dart tooling is available.
 | `auth.uid()` missing in a recreated database | The local shim is created by `pg_bootstrap` (`infra/scripts/lib.sh`) and by `test-integration.sh`; re-run `pnpm infra:up` or `pnpm test:integration`. |
 | Integration tests fail with permission errors | The test DB schema must be owned by `rentok_api`; `test-integration.sh` recreates it that way. |
 
-## 8. Docker / Supabase CLI stack (unverified on this machine)
+## 9. Docker / Supabase CLI stack (unverified on this machine)
 
 `docker-compose.yml`, `infra/docker/api.Dockerfile`, `infra/docker/initdb/01-bootstrap.sql` and
 `supabase/config.toml` are provided for Docker-capable machines. They mirror the native stack's
@@ -154,9 +188,10 @@ On hosted Supabase, apply `0000_extensions.sql`, Prisma migrations, `0001_rls.sq
 `0002_storage.sql` (Supabase Storage buckets/policies) in that order, and set the hosted env
 variables (`SUPABASE_URL`, `SUPABASE_JWKS_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `STORAGE_DRIVER=supabase`).
 
-## 9. Known limitations on the primary dev machine
+## 10. Known limitations on the primary dev machine
 
 - No Docker / Supabase CLI local stack, no `sudo`.
 - No Flutter/Dart SDK in WSL (Linux arm64 host SDK does not exist); Windows-side Flutter SDK is the
   approved path for `flutter analyze`/`flutter test` only. No APK/desktop builds.
 - FCM, SMS OTP, Sentry and hosted Supabase cannot be exercised locally.
+- `packages/api-client` Dart generation is deferred until Flutter/Dart tooling is available; `packages/api-contracts/openapi.json` is the source of truth.

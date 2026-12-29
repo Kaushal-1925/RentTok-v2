@@ -1,6 +1,374 @@
 {
   "openapi": "3.0.0",
   "paths": {
+    "/api/v1/auth/register": {
+      "post": {
+        "operationId": "AuthController_register",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED — invalid credentials (login)"
+          }
+        },
+        "summary": "Register a new account (tenant, landlord or both)",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/login": {
+      "post": {
+        "operationId": "AuthController_login",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED — invalid credentials; 403 ACCOUNT_SUSPENDED when suspended"
+          }
+        },
+        "summary": "Sign in with email and password",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "operationId": "AuthController_logout",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": "Session revoked"
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Revoke the current session (refresh token)",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/refresh": {
+      "post": {
+        "operationId": "AuthController_refresh",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefreshDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED — invalid or expired refresh token"
+          }
+        },
+        "summary": "Rotate session tokens with a refresh token",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/forgot-password": {
+      "post": {
+        "operationId": "AuthController_forgotPassword",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForgotPasswordDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Request a password recovery email (always 202, no account enumeration)",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/reset-password": {
+      "post": {
+        "operationId": "AuthController_resetPassword",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetPasswordDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHORIZED — invalid or expired recovery token"
+          }
+        },
+        "summary": "Set a new password using the access token from the recovery link",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/verify-phone": {
+      "post": {
+        "operationId": "AuthController_requestPhoneVerification",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyPhoneDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhoneVerificationRequestedDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Start phone verification (sends an SMS OTP via GoTrue)",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/verify-phone/confirm": {
+      "post": {
+        "operationId": "AuthController_confirmPhoneVerification",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmPhoneDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhoneVerifiedDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Confirm the phone verification code and mark the phone verified",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/profiles/me": {
+      "get": {
+        "operationId": "ProfilesController_getMe",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyProfileDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Get the authenticated user profile, account fields and notification preferences",
+        "tags": [
+          "profiles"
+        ]
+      },
+      "patch": {
+        "operationId": "ProfilesController_updateMe",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateProfileDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyProfileDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Update own profile (full name, bio, avatar URL) and self-service role transition",
+        "tags": [
+          "profiles"
+        ]
+      }
+    },
+    "/api/v1/profiles/{id}": {
+      "get": {
+        "operationId": "ProfilesController_getPublicProfile",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicProfileDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND — profile does not exist or is not active"
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Public profile card (no email, phone or exact address)",
+        "tags": [
+          "profiles"
+        ]
+      }
+    },
     "/health/live": {
       "get": {
         "operationId": "HealthController_live",
@@ -49,6 +417,506 @@
         "description": "Supabase Auth access token (Authorization: Bearer <token>)"
       }
     },
-    "schemas": {}
+    "schemas": {
+      "RegisterDto": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "example": "asha.tenant@example.com",
+            "maxLength": 254
+          },
+          "password": {
+            "type": "string",
+            "example": "StrongPass!123",
+            "minLength": 8,
+            "maxLength": 72
+          },
+          "full_name": {
+            "type": "string",
+            "example": "Asha Sharma",
+            "minLength": 2,
+            "maxLength": 120
+          },
+          "phone": {
+            "type": "string",
+            "example": "+919812345678",
+            "description": "Indian mobile number (stored unverified until OTP confirmation)"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "tenant",
+              "landlord",
+              "both"
+            ],
+            "example": "tenant"
+          }
+        },
+        "required": [
+          "email",
+          "password",
+          "full_name",
+          "role"
+        ]
+      },
+      "SessionProfileDto": {
+        "type": "object",
+        "properties": {
+          "full_name": {
+            "type": "string"
+          },
+          "avatar_url": {
+            "type": "string",
+            "nullable": true
+          },
+          "bio": {
+            "type": "string",
+            "nullable": true
+          },
+          "phone_verified": {
+            "type": "boolean"
+          },
+          "email_verified": {
+            "type": "boolean"
+          },
+          "verification_status": {
+            "type": "string",
+            "enum": [
+              "unverified",
+              "pending",
+              "verified",
+              "rejected"
+            ]
+          }
+        },
+        "required": [
+          "full_name",
+          "avatar_url",
+          "bio",
+          "phone_verified",
+          "email_verified",
+          "verification_status"
+        ]
+      },
+      "SessionUserDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "email": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string",
+            "nullable": true,
+            "description": "E.164 Indian mobile number"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "tenant",
+              "landlord",
+              "both",
+              "admin"
+            ]
+          },
+          "account_status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "suspended",
+              "deleted"
+            ]
+          },
+          "profile": {
+            "$ref": "#/components/schemas/SessionProfileDto"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "phone",
+          "role",
+          "account_status",
+          "profile"
+        ]
+      },
+      "SessionDto": {
+        "type": "object",
+        "properties": {
+          "access_token": {
+            "type": "string",
+            "description": "Supabase Auth access token (JWT, HS256 locally)"
+          },
+          "refresh_token": {
+            "type": "string",
+            "description": "Refresh token; rotated on every refresh, so clients must persist the latest value"
+          },
+          "token_type": {
+            "type": "string",
+            "example": "bearer"
+          },
+          "expires_in": {
+            "type": "number",
+            "description": "Access token lifetime in seconds",
+            "example": 3600
+          },
+          "expires_at": {
+            "type": "number",
+            "description": "Unix timestamp (seconds) when the access token expires"
+          },
+          "user": {
+            "$ref": "#/components/schemas/SessionUserDto"
+          }
+        },
+        "required": [
+          "access_token",
+          "refresh_token",
+          "token_type",
+          "expires_in",
+          "expires_at",
+          "user"
+        ]
+      },
+      "LoginDto": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "example": "asha.tenant@example.com"
+          },
+          "password": {
+            "type": "string",
+            "example": "StrongPass!123"
+          }
+        },
+        "required": [
+          "email",
+          "password"
+        ]
+      },
+      "RefreshDto": {
+        "type": "object",
+        "properties": {
+          "refresh_token": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "refresh_token"
+        ]
+      },
+      "ForgotPasswordDto": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "example": "asha.tenant@example.com"
+          }
+        },
+        "required": [
+          "email"
+        ]
+      },
+      "MessageDto": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ]
+      },
+      "ResetPasswordDto": {
+        "type": "object",
+        "properties": {
+          "access_token": {
+            "type": "string",
+            "description": "Access token issued by the password-recovery link"
+          },
+          "new_password": {
+            "type": "string",
+            "example": "NewStrongPass!456",
+            "minLength": 8,
+            "maxLength": 72
+          }
+        },
+        "required": [
+          "access_token",
+          "new_password"
+        ]
+      },
+      "VerifyPhoneDto": {
+        "type": "object",
+        "properties": {
+          "phone": {
+            "type": "string",
+            "example": "+919812345678"
+          }
+        },
+        "required": [
+          "phone"
+        ]
+      },
+      "PhoneVerificationRequestedDto": {
+        "type": "object",
+        "properties": {
+          "phone": {
+            "type": "string",
+            "example": "+919812345678"
+          },
+          "verification_required": {
+            "type": "boolean",
+            "description": "Confirm the code via POST /auth/verify-phone/confirm"
+          }
+        },
+        "required": [
+          "phone",
+          "verification_required"
+        ]
+      },
+      "ConfirmPhoneDto": {
+        "type": "object",
+        "properties": {
+          "phone": {
+            "type": "string",
+            "example": "+919812345678"
+          },
+          "token": {
+            "type": "string",
+            "example": "123456",
+            "description": "6-digit SMS verification code"
+          }
+        },
+        "required": [
+          "phone",
+          "token"
+        ]
+      },
+      "PhoneVerifiedDto": {
+        "type": "object",
+        "properties": {
+          "phone": {
+            "type": "string",
+            "example": "+919812345678"
+          },
+          "phone_verified": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "phone",
+          "phone_verified"
+        ]
+      },
+      "MyProfileDetailsDto": {
+        "type": "object",
+        "properties": {
+          "full_name": {
+            "type": "string"
+          },
+          "avatar_url": {
+            "type": "string",
+            "nullable": true
+          },
+          "bio": {
+            "type": "string",
+            "nullable": true
+          },
+          "phone_verified": {
+            "type": "boolean"
+          },
+          "email_verified": {
+            "type": "boolean"
+          },
+          "verification_status": {
+            "type": "string",
+            "enum": [
+              "unverified",
+              "pending",
+              "verified",
+              "rejected"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "full_name",
+          "avatar_url",
+          "bio",
+          "phone_verified",
+          "email_verified",
+          "verification_status",
+          "created_at",
+          "updated_at"
+        ]
+      },
+      "NotificationPreferencesDto": {
+        "type": "object",
+        "properties": {
+          "prefs": {
+            "type": "object",
+            "description": "Per-category notification preferences (defaults applied client-side)"
+          },
+          "updated_at": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "prefs",
+          "updated_at"
+        ]
+      },
+      "MyProfileDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "email": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string",
+            "nullable": true,
+            "description": "E.164 Indian mobile number"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "tenant",
+              "landlord",
+              "both",
+              "admin"
+            ]
+          },
+          "account_status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "suspended",
+              "deleted"
+            ]
+          },
+          "profile": {
+            "$ref": "#/components/schemas/MyProfileDetailsDto"
+          },
+          "notification_preferences": {
+            "$ref": "#/components/schemas/NotificationPreferencesDto"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "phone",
+          "role",
+          "account_status",
+          "profile",
+          "notification_preferences"
+        ]
+      },
+      "UpdateProfileDto": {
+        "type": "object",
+        "properties": {
+          "full_name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 120
+          },
+          "bio": {
+            "type": "object",
+            "nullable": true,
+            "maxLength": 1000,
+            "description": "Short bio; send null to clear"
+          },
+          "avatar_url": {
+            "type": "object",
+            "nullable": true,
+            "maxLength": 2048,
+            "description": "Absolute http(s) avatar URL; send null to clear (upload pipeline arrives in a later phase)"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "tenant",
+              "landlord",
+              "both"
+            ],
+            "description": "Self-service transition among tenant / landlord / both"
+          }
+        }
+      },
+      "PublicProfileDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "full_name": {
+            "type": "string"
+          },
+          "avatar_url": {
+            "type": "string",
+            "nullable": true
+          },
+          "bio": {
+            "type": "string",
+            "nullable": true
+          },
+          "verification_status": {
+            "type": "string",
+            "enum": [
+              "unverified",
+              "pending",
+              "verified",
+              "rejected"
+            ]
+          },
+          "member_since": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "role_public": {
+            "type": "string",
+            "enum": [
+              "landlord",
+              "tenant",
+              ""
+            ],
+            "description": "Public role label (admin accounts expose \"\")"
+          },
+          "active_listings_count": {
+            "type": "number",
+            "description": "Number of currently active listings owned by this user"
+          }
+        },
+        "required": [
+          "id",
+          "full_name",
+          "avatar_url",
+          "bio",
+          "verification_status",
+          "member_since",
+          "role_public",
+          "active_listings_count"
+        ]
+      }
+    }
   }
 }

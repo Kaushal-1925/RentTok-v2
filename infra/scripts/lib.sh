@@ -230,6 +230,8 @@ gotrue_export_env() {
   export GOTRUE_SMS_AUTOCONFIRM=true
   export GOTRUE_DISABLE_SIGNUP=false
   export GOTRUE_PASSWORD_MIN_LENGTH=8
+  # Explicitly enable refresh-token rotation (new refresh token issued on every refresh).
+  export GOTRUE_SECURITY_REFRESH_TOKEN_ROTATION_ENABLED=true
   export GOTRUE_LOG_LEVEL=info
 }
 
