@@ -32,6 +32,20 @@ const STATUS_CODES: Record<number, string> = {
 
 const INTERNAL_MESSAGE = 'An unexpected error occurred';
 
+interface MulterErrorLike {
+  code?: string;
+  message: string;
+}
+
+/** Multer errors are recognised structurally (multer is a transitive dependency of the platform adapter). */
+function asMulterError(exception: unknown): MulterErrorLike | null {
+  if (exception instanceof Error && exception.name === 'MulterError') {
+    const code = (exception as { code?: unknown }).code;
+    return { message: exception.message, ...(typeof code === 'string' ? { code } : {}) };
+  }
+  return null;
+}
+
 /** Converts every thrown error into the Rentok error envelope and logs unexpected failures. */
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
@@ -73,6 +87,36 @@ export class AllExceptionsFilter implements ExceptionFilter {
           },
         },
         loggable: true,
+      };
+    }
+
+    const uploadError = asMulterError(exception);
+    if (uploadError) {
+      if (uploadError.code === 'LIMIT_FILE_SIZE') {
+        return {
+          status: HttpStatus.PAYLOAD_TOO_LARGE,
+          body: {
+            error: {
+              code: 'PAYLOAD_TOO_LARGE',
+              message: 'Uploaded file is too large',
+              details: [{ field: 'file', code: 'file_too_large', issue: 'File exceeds the maximum allowed size' }],
+            },
+          },
+          loggable: false,
+        };
+      }
+      return {
+        status: HttpStatus.BAD_REQUEST,
+        body: {
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: 'Invalid file upload',
+            details: [
+              { field: 'file', code: uploadError.code ?? 'invalid_upload', issue: uploadError.message },
+            ],
+          },
+        },
+        loggable: false,
       };
     }
 

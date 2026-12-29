@@ -86,6 +86,7 @@ supabase/migrations/0000_extensions.sql              # postgis, pgcrypto, citext
 apps/api/prisma/migrations/<ts>_init/migration.sql   # Prisma DDL + raw-SQL addenda (FTS, GIST, CHECKs, exclusion constraint)
 supabase/migrations/0001_rls.sql                     # RLS enablement, policies, curated views (all envs)
 supabase/migrations/0002_storage.sql                 # Supabase Storage buckets/policies (Supabase envs only)
+apps/api/prisma/migrations/20261229000000_listing_moderation_counters/migration.sql  # listings.view_count, listings.requires_review
 ```
 
 - `infra/scripts/db-migrate.sh [dev|test]` applies `0000` (as superuser), then `prisma migrate deploy`
@@ -117,6 +118,7 @@ GoTrue using `TEST_DATABASE_URL` (mapped to `DATABASE_URL` by `test/setup-env.ts
 - `rls.int-spec.ts` — `anon` denied; `authenticated` sees only own rows/curated views; no direct writes.
 - `gotrue.int-spec.ts` — GoTrue health, service_role JWT minting from `SUPABASE_JWT_SECRET`, admin create + password login.
 - `auth.int-spec.ts` — auth + profiles e2e against local GoTrue: register/login/refresh/logout, forgot/reset password via recovery link, phone verification, JIT provisioning, suspension blocks, profile privacy and audit rows.
+- `marketplace.int-spec.ts` — listings + units creation/validation/ownership, photo pipeline (magic bytes, 413/415, display-order conflicts, 15-photo limit, WebP variants served publicly and deleted with the row), moderation lifecycle (submit/reject/resubmit/approve/pause/resume/archive, commercial-edit re-review, audit logs), suspended-landlord visibility, availability + delete rules (active tenancy/open application/tenancy history), search (city/type/bedrooms/rent/furnishing/amenities/tenant type/postal/locality/available_from, relevance/FTS, price and distance sorts with keyset cursors, radius filter, invalid combinations, alias, bounded query count), favorites (idempotency, visibility, availability flags, cursor pagination, removal), admin queue pagination/archive.
 
 ## 6. Authentication in local development
 
@@ -150,6 +152,16 @@ GoTrue using `TEST_DATABASE_URL` (mapped to `DATABASE_URL` by `test/setup-env.ts
   `POST /auth/verify-phone` stores the number on GoTrue (auto-confirmed) and returns 202;
   `POST /auth/verify-phone/confirm` then sets `profiles.phone_verified=true` for that same number.
   Production relies on GoTrue's SMS OTP verification.
+
+## 6.1 Marketplace & storage (Phase 3)
+
+- **Listings** (`/api/v1/listings`, `/api/v1/admin/listings`): public reads return the privacy-safe `PublicListingDto` (3-decimal rounded `approx_latitude`/`approx_longitude`, no `address_line`, no exact coordinates); the owner/admin detail returns `OwnerListingDto` with `address_line`, exact coordinates, `rejection_reason`, `requires_review`, `views_count`, `favorites_count`. Lifecycle: `draft → pending_review → active | rejected`, plus `active ↔ paused`, `resume → pending_review` when `requires_review` is set, and `→ archived`. Commercial edits (type/category/address/coordinates/rent/deposit/maintenance) on an active listing trigger re-review.
+- **Photos**: `POST /api/v1/listings/:id/photos` (multipart `file`, optional `display_order`) accepts JPEG/PNG/WebP up to 10 MB, sniffed by magic bytes, processed synchronously with `sharp` into WebP full (≤1600w), medium (≤800w) and thumb (≤400w) variants stored under `listing-photos/{listingId}/{photoId}[_medium|_thumb].webp`. Max 15 photos per listing. Files are served by `GET /api/v1/files/public/{bucket}/{path}` (public buckets `listing-photos`, `avatars`) and `GET /api/v1/files/signed/{bucket}/{path}?expires=&signature=` (private buckets; HMAC-SHA256 for the local driver, `createSignedUrl` for Supabase); these raw binary routes are intentionally excluded from OpenAPI.
+- **Storage configuration** (`.env`): `STORAGE_DRIVER=local|supabase` (default `local`), `STORAGE_LOCAL_DIR` (default `.data/storage`, resolved relative to `apps/api`), `STORAGE_SIGNING_SECRET` (min 16 chars; signs private URLs), `STORAGE_PUBLIC_BASE_URL` (default `http://localhost:3000/api/v1/files/public`; the signed base swaps `/public` → `/signed`, so keep it under `/api/v1/files/public`), and `SUPABASE_URL`/`SUPABASE_SERVICE_ROLE_KEY` for the Supabase driver. Integration tests use `STORAGE_DRIVER=local` and `STORAGE_LOCAL_DIR=/tmp/rentok-test-storage` (override with `TEST_STORAGE_LOCAL_DIR`).
+- **Search**: `GET /api/v1/search/listings` (and alias `GET /api/v1/listings`) — full-text `q` (`websearch_to_tsquery('simple', …)`), `city`, `locality` (case-insensitive substring + trigram similarity), `postal_code`, `latitude`+`longitude`+`radius_km` (PostGIS `ST_DWithin`), rent range, `property_type`/`bedrooms`/`furnishing`/`amenities` (CSV or repeated params), `available_from` (available on/before date), `tenant_type` (matches listings open to `any`), `sort` (`relevance` requires `q`; `distance` requires coordinates; otherwise `newest`), `limit` (1–50, default 20), `cursor`. Invalid combinations → 400 `VALIDATION_ERROR`; malformed or sort-mismatched cursors → 400 (`invalid_cursor`). Pages are resolved by one raw SQL id query then hydrated with a constant number of Prisma queries.
+- **Rate limits**: search alias/routes 60 requests/min, photo upload 20 requests/min, keyed per authenticated user id when a valid token is presented, otherwise per client IP (`AppThrottlerGuard`); limits are raised to 10,000/min when `NODE_ENV=test`.
+- **Seed data**: `pnpm db:seed` loads 22 Indian cities (`apps/api/prisma/data/indian-cities.ts`) and 24 demo listings — 3 in Bengaluru plus 21 active listings (one per other city) with deterministic ids `00000000-0000-4000-8000-0000000011xx` (units `…21xx`). Seeded listings have no photos, so `photos: []` is expected.
+- **Not yet implemented in this phase**: BullMQ `media` worker (processing is synchronous in-request), thumbnails for avatars, Meilisearch, Redis search caching, Dart api-client regeneration.
 
 ## 7. OpenAPI contract
 

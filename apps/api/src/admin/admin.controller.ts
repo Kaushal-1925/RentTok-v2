@@ -1,0 +1,84 @@
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+} from '@nestjs/common';
+import {
+  ApiBearerAuth,
+  ApiOkResponse,
+  ApiOperation,
+  ApiParam,
+  ApiTags,
+} from '@nestjs/swagger';
+import { CurrentUser, type AuthenticatedUser } from '../common/auth';
+import { Paginated, RequestId } from '../common/http';
+import { OwnerListingDto } from '../listings/dto/listing-responses.dto';
+import { ListingsService } from '../listings/listings.service';
+import { AdminListingsQueryDto, AdminReasonDto } from './dto/admin-requests.dto';
+
+@ApiTags('admin')
+@ApiBearerAuth('supabase-jwt')
+@Controller('admin')
+export class AdminController {
+  constructor(private readonly listings: ListingsService) {}
+
+  @Get('listings')
+  @ApiOperation({ summary: 'Moderation queue (defaults to pending_review), newest first' })
+  @ApiOkResponse({
+    type: OwnerListingDto,
+    isArray: true,
+    description: 'Cursor-paginated owner/admin listing DTOs inside { data, meta }',
+  })
+  listListings(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query() query: AdminListingsQueryDto,
+  ): Promise<Paginated<OwnerListingDto>> {
+    return this.listings.adminList(user, query);
+  }
+
+  @Post('listings/:id/approve')
+  @HttpCode(200)
+  @ApiParam({ name: 'id', format: 'uuid' })
+  @ApiOperation({ summary: 'Approve a pending_review listing (sets published_at, clears requires_review)' })
+  @ApiOkResponse({ type: OwnerListingDto })
+  approve(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @RequestId() requestId?: string,
+  ): Promise<OwnerListingDto> {
+    return this.listings.transitionStatus(user, id, 'approve', undefined, requestId);
+  }
+
+  @Post('listings/:id/reject')
+  @HttpCode(200)
+  @ApiParam({ name: 'id', format: 'uuid' })
+  @ApiOperation({ summary: 'Reject a pending_review listing with a required reason' })
+  @ApiOkResponse({ type: OwnerListingDto })
+  reject(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() dto: AdminReasonDto,
+    @RequestId() requestId?: string,
+  ): Promise<OwnerListingDto> {
+    return this.listings.transitionStatus(user, id, 'reject', dto.reason, requestId);
+  }
+
+  @Post('listings/:id/archive')
+  @HttpCode(200)
+  @ApiParam({ name: 'id', format: 'uuid' })
+  @ApiOperation({ summary: 'Admin archive of any non-archived listing with a required reason' })
+  @ApiOkResponse({ type: OwnerListingDto })
+  archive(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() dto: AdminReasonDto,
+    @RequestId() requestId?: string,
+  ): Promise<OwnerListingDto> {
+    return this.listings.adminArchive(user, id, dto.reason, requestId);
+  }
+}

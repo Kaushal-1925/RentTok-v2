@@ -88,6 +88,19 @@ export class AppConfigService {
     return this.env.STORAGE_SIGNING_SECRET;
   }
 
+  /** Base URL for public bucket objects; defaults to the API's local file route. */
+  get storagePublicBaseUrl(): string {
+    const configured = this.env.STORAGE_PUBLIC_BASE_URL?.trim();
+    if (configured && configured !== '') {
+      return configured.replace(/\/+$/, '');
+    }
+    return `http://localhost:${this.env.API_PORT}/api/v1/files/public`;
+  }
+
+  get supabaseUrl(): string | undefined {
+    return this.env.SUPABASE_URL;
+  }
+
   get applicationValidityDays(): number {
     return this.env.APPLICATION_VALIDITY_DAYS;
   }

@@ -2,7 +2,7 @@ import { type CanActivate, type ExecutionContext, Injectable } from '@nestjs/com
 import { Reflector } from '@nestjs/core';
 import { UsersService } from '../../users/users.service';
 import { AppException } from '../http/app-exception';
-import { extractBearerToken, type AuthenticatedRequest } from './authenticated-user';
+import { extractBearerToken, type AuthenticatedRequest, type AuthenticatedUser } from './authenticated-user';
 import { IS_PUBLIC_KEY } from './public.decorator';
 import { JwtVerifierService } from './jwt-verifier.service';
 
@@ -27,11 +27,14 @@ export class JwtAuthGuard implements CanActivate {
       context.getHandler(),
       context.getClass(),
     ]);
+    const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
     if (isPublic) {
+      // Public routes still resolve an optional caller (never rejects) so handlers can vary
+      // the response for owners/admins and rate limits can track authenticated users.
+      request.user = await this.resolveOptionalUser(request);
       return true;
     }
 
-    const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
     const token = extractBearerToken(request.headers.authorization);
     if (!token) {
       throw AppException.unauthorized();
@@ -55,5 +58,21 @@ export class JwtAuthGuard implements CanActivate {
       phone: user.phone,
     };
     return true;
+  }
+
+  private async resolveOptionalUser(request: AuthenticatedRequest): Promise<AuthenticatedUser | undefined> {
+    const token = extractBearerToken(request.headers.authorization);
+    if (!token) {
+      return undefined;
+    }
+    try {
+      const claims = await this.verifier.verify(token);
+      if (claims.role !== 'authenticated') {
+        return undefined;
+      }
+      return (await this.users.findActiveByIdentity(claims.sub)) ?? undefined;
+    } catch {
+      return undefined;
+    }
   }
 }

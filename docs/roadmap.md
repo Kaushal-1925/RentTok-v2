@@ -34,7 +34,9 @@ No application code written. No repository scaffolding yet.
 
 **Exit criteria:** register → login → refresh → logout journey works end-to-end against local GoTrue; suspended account blocked; RLS integration tests (anon sees nothing; authenticated sees only own row / public view); auth e2e tests; OpenAPI updated; Dart client regenerated (if Flutter tooling available; otherwise api-client regeneration deferred and flagged).
 
-## Phase 3 — Property marketplace
+## Phase 3 — Property marketplace — **COMPLETE (awaiting approval)**
+
+**Delivered:** listings CRUD + rentable units + moderation state machine + admin queue (approve/reject/archive/list) with audit logs; synchronous `sharp` WebP photo pipeline (3 variants, public file serving via local/Supabase storage drivers with HMAC-signed URLs for private buckets); search (`GET /search/listings` + `GET /listings` alias: FTS, trigram locality, PostGIS radius, filters, 5 keyset sorts, bounded query count); favorites (idempotent add/remove, cursor list, availability flags); privacy DTOs; RLS view rounding to 3 decimals + tests; 22-city seed data + demo listings across cities; unit + integration tests, OpenAPI refreshed. Deferred/flagged: BullMQ media worker (photo processing is synchronous in Phase 3), Dart api-client regeneration (no Flutter/Dart toolchain on this machine), Meilisearch (not needed yet).
 
 **Scope:** listings CRUD + units + photo upload pipeline (validation, local storage driver, signed URLs, thumbnail worker with sharp), listing status machine + admin moderation endpoints (approve/reject/archive), search module (FTS + PostGIS + filters + keyset pagination + privacy rounding), favorites, saved search-ready DTOs, RLS for listings/favorites + storage buckets, seed cities/states master data + demo listings.
 

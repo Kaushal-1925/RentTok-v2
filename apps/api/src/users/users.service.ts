@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
+import type { AuthenticatedUser } from '../common/auth/authenticated-user';
 import type { JwtClaims } from '../common/auth/jwt-claims';
 import { PrismaService } from '../prisma/prisma.service';
 import { fullNameFromClaims, normalizeEmail, phoneFromClaims } from './user-identity';
@@ -16,6 +17,24 @@ export class UsersService {
 
   findByAuthUserId(authUserId: string): Promise<UserWithProfile | null> {
     return this.prisma.user.findUnique({ where: { authUserId }, include: { profile: true } });
+  }
+
+  /** Resolves an active caller for optional-auth public routes (never provisions a user). */
+  async findActiveByIdentity(authUserId: string): Promise<AuthenticatedUser | null> {
+    const user = await this.prisma.user.findUnique({
+      where: { authUserId },
+      select: { id: true, authUserId: true, role: true, email: true, phone: true, accountStatus: true },
+    });
+    if (!user || user.accountStatus !== 'active') {
+      return null;
+    }
+    return {
+      userId: user.id,
+      authUserId: user.authUserId,
+      role: user.role,
+      email: user.email,
+      phone: user.phone,
+    };
   }
 
   findWithProfileById(userId: string): Promise<UserWithProfile | null> {

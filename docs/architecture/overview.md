@@ -128,7 +128,7 @@ Abstract `StorageService` with two drivers: `local` (dev; files under `.data/sto
 | `rent-receipts` | private | `{tenancyId}/{recordId}/{file}` | tenancy parties via signed URL |
 | `verification-documents` | private | `{userId}/{docId}` | owner upload; admin review via signed URL |
 
-Uploads go through NestJS multipart endpoints: mime sniffing (magic bytes), allowlist (jpeg/png/webp for images; pdf for documents), size limits (images 10 MB, docs 15 MB), random object names. Images are resized/thumbnailed in a BullMQ worker (`sharp`) — discovery lists only ever receive thumbnail/medium URLs.
+Uploads go through NestJS multipart endpoints: mime sniffing (magic bytes), allowlist (jpeg/png/webp for images; pdf for documents), size limits (images 10 MB, docs 15 MB), random object names. **Phase 3 (implemented):** listing photos are processed synchronously inside the request with `sharp` into three WebP variants (full ≤1600w, medium ≤800w, thumb ≤400w) and stored at `listing-photos/{listingId}/{photoId}[_medium|_thumb].webp`; the upload endpoint is rate limited (20/min per user/IP). Public objects are served by `GET /api/v1/files/public/:bucket/*path`; private objects via `GET /api/v1/files/signed/:bucket/*path?expires=&signature=` (local driver: HMAC-SHA256 signed URLs with expiry; Supabase driver: `createSignedUrl`). Moving image processing to the BullMQ `media` worker remains deferred (see roadmap) — current synchronous processing keeps the API simple for single-photo uploads and is acceptable at this stage.
 
 ## 7. Search design
 
@@ -137,7 +137,7 @@ Uploads go through NestJS multipart endpoints: mime sniffing (magic bytes), allo
 - **Filters:** city, locality, postal_code, property_type, monthly rent range, bedrooms, furnishing, amenities (array containment `@>` with GIN), available_from, tenant preference compatibility, sort (`relevance`, `newest`, `price_asc`, `price_desc`, `distance`).
 - **Keyset pagination:** `(sort_key, id)` opaque cursor, never OFFSET.
 - **Privacy:** search/detail responses carry rounded coordinates (3 decimals ≈ 110 m) and locality/landmark only; `address_line`, exact coordinates and PIN-level details are withheld until the caller is an accepted application/tenancy party.
-- **Caching:** short-TTL Redis cache for filter-facet aggregates only; listing results not cached initially (correctness first).
+- **Caching:** short-TTL Redis cache for filter-facet aggregates only; listing results not cached initially (correctness first). *Phase 3 status:* no search cache yet; `SearchService` runs one raw-SQL id query (`Prisma.sql`, keyset cursor per sort) plus a constant number of hydration queries (listings + relations, landlord rating summaries) — bounded query count is asserted by integration tests.
 - **Meilisearch:** deliberately deferred. Trigger conditions documented: p95 search > 300 ms after index tuning, or typo-tolerant/geo-autocomplete product requirements. Interface isolated in `SearchService` so it can be swapped.
 
 ## 8. Realtime design

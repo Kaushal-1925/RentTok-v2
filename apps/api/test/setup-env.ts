@@ -34,5 +34,7 @@ if (process.env.TEST_DATABASE_URL) {
   process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
 }
 process.env.NODE_ENV = 'test';
+process.env.STORAGE_DRIVER = 'local';
+process.env.STORAGE_LOCAL_DIR = process.env.TEST_STORAGE_LOCAL_DIR ?? '/tmp/rentok-test-storage';
 process.env.LOG_LEVEL = 'silent';
 process.env.RENTOK_ENV_FILE = rootEnv;

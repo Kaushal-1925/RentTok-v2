@@ -24,13 +24,13 @@
     "schema": "prisma/schema.prisma"
   },
   "dependencies": {
+    "@nest-lab/throttler-storage-redis": "1.2.0",
     "@nestjs/common": "11.2.15",
     "@nestjs/core": "11.2.15",
     "@nestjs/jwt": "11.0.2",
     "@nestjs/platform-express": "11.2.15",
     "@nestjs/swagger": "11.4.8",
     "@nestjs/throttler": "6.8.0",
-    "@nest-lab/throttler-storage-redis": "1.2.0",
     "@prisma/client": "6.19.3",
     "class-transformer": "0.5.1",
     "class-validator": "0.15.1",
@@ -41,6 +41,7 @@
     "pino-http": "11.0.0",
     "reflect-metadata": "0.2.2",
     "rxjs": "7.8.2",
+    "sharp": "^0.35.6",
     "zod": "4.6.7"
   },
   "devDependencies": {
@@ -49,6 +50,7 @@
     "@rentok/api-contracts": "workspace:*",
     "@rentok/config": "workspace:*",
     "@types/jest": "30.0.0",
+    "@types/multer": "^2.3.0",
     "@types/node": "22.20.8",
     "@types/supertest": "7.2.1",
     "eslint": "10.17.0",

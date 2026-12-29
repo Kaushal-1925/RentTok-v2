@@ -14,6 +14,7 @@ import { parseEnv } from '../src/common/config/env.schema';
 import { JwtService } from '@nestjs/jwt';
 import { PrismaClient, type Prisma, type UserRole } from '@prisma/client';
 import { z } from 'zod';
+import { INDIAN_CITIES, type IndianCity } from './data/indian-cities';
 
 loadEnvFiles();
 
@@ -131,6 +132,196 @@ function monthsFromNow(months: number): Date {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + months, 1));
 }
 
+interface CityListingTemplate {
+  title: string;
+  description: string;
+  propertyType: Prisma.ListingUncheckedCreateInput['propertyType'];
+  listingCategory: Prisma.ListingUncheckedCreateInput['listingCategory'];
+  furnishingStatus: Prisma.ListingUncheckedCreateInput['furnishingStatus'];
+  unitType: Prisma.RentableUnitUncheckedCreateInput['unitType'];
+  bedrooms: number;
+  bathrooms: number;
+  rentPaise: bigint;
+  areaSqft: number;
+  occupancyLimit: number;
+  utilitiesIncluded: boolean;
+  amenities: string[];
+  tenantTypes: string[];
+}
+
+const CITY_LISTING_TEMPLATES: readonly CityListingTemplate[] = [
+  {
+    title: 'Semi-furnished 2BHK flat close to the metro',
+    description:
+      'Bright 2BHK on a quiet residential lane with covered parking, lift and 24x7 water supply. ' +
+      'Walkable to the metro station, supermarkets and daily-needs stores. Long-term tenants preferred.',
+    propertyType: 'flat',
+    listingCategory: 'private_unit',
+    furnishingStatus: 'semi_furnished',
+    unitType: 'entire_place',
+    bedrooms: 2,
+    bathrooms: 2,
+    rentPaise: 2_800_000n,
+    areaSqft: 980,
+    occupancyLimit: 4,
+    utilitiesIncluded: false,
+    amenities: ['covered_parking', 'lift', 'power_backup', 'gated_society'],
+    tenantTypes: ['working_professional', 'family'],
+  },
+  {
+    title: 'Furnished single room in a professional PG',
+    description:
+      'Single-occupancy furnished room with attached bathroom, Wi-Fi, meals and weekly housekeeping. ' +
+      'Ideal for working professionals new to the city. Minimum three-month stay.',
+    propertyType: 'pg',
+    listingCategory: 'shared_space',
+    furnishingStatus: 'furnished',
+    unitType: 'room',
+    bedrooms: 3,
+    bathrooms: 3,
+    rentPaise: 1_100_000n,
+    areaSqft: 350,
+    occupancyLimit: 1,
+    utilitiesIncluded: true,
+    amenities: ['wifi', 'meals', 'laundry', 'housekeeping'],
+    tenantTypes: ['working_professional', 'student'],
+  },
+  {
+    title: 'Independent room with attached bath in a family home',
+    description:
+      'Quiet independent room on the ground floor with a private entrance and attached bathroom. ' +
+      'Suitable for a working professional or student looking for a calm, long-term stay.',
+    propertyType: 'independent_room',
+    listingCategory: 'private_unit',
+    furnishingStatus: 'unfurnished',
+    unitType: 'room',
+    bedrooms: 1,
+    bathrooms: 1,
+    rentPaise: 850_000n,
+    areaSqft: 280,
+    occupancyLimit: 2,
+    utilitiesIncluded: false,
+    amenities: ['two_wheeler_parking', 'water_supply_24x7'],
+    tenantTypes: ['working_professional', 'student'],
+  },
+  {
+    title: 'Room in a friendly shared flat near IT offices',
+    description:
+      'Furnished bedroom in a 3BHK shared by two working professionals. Fully equipped kitchen, ' +
+      'washing machine and balcony access. Short commute to nearby IT parks.',
+    propertyType: 'shared_flat',
+    listingCategory: 'shared_space',
+    furnishingStatus: 'furnished',
+    unitType: 'room',
+    bedrooms: 1,
+    bathrooms: 1,
+    rentPaise: 1_450_000n,
+    areaSqft: 400,
+    occupancyLimit: 1,
+    utilitiesIncluded: false,
+    amenities: ['wifi', 'washing_machine', 'fridge', 'balcony'],
+    tenantTypes: ['working_professional', 'student'],
+  },
+  {
+    title: 'Spacious 3BHK independent house for families',
+    description:
+      'Well-maintained 3BHK independent house with a small garden, two-wheeler and car parking. ' +
+      'Close to schools, hospitals and public transport. Suitable for long-term family tenants.',
+    propertyType: 'entire_property',
+    listingCategory: 'entire_property',
+    furnishingStatus: 'semi_furnished',
+    unitType: 'entire_place',
+    bedrooms: 3,
+    bathrooms: 3,
+    rentPaise: 3_600_000n,
+    areaSqft: 1650,
+    occupancyLimit: 6,
+    utilitiesIncluded: false,
+    amenities: ['covered_parking', 'security_guard', 'gated_society', 'power_backup'],
+    tenantTypes: ['family'],
+  },
+];
+
+function buildCityListings(
+  users: { landlordId: string; bothId: string },
+  availableFrom: Date,
+): {
+  listing: Prisma.ListingUncheckedCreateInput;
+  units: Prisma.RentableUnitUncheckedCreateInput[];
+}[] {
+  return INDIAN_CITIES.filter((city) => city.name !== 'Bengaluru').map((city, index) => {
+    const template = CITY_LISTING_TEMPLATES[index % CITY_LISTING_TEMPLATES.length] ?? CITY_LISTING_TEMPLATES[0];
+    if (!template) {
+      throw new Error('City listing templates are missing.');
+    }
+    return buildCityListing(users, availableFrom, city, template, index);
+  });
+}
+
+function buildCityListing(
+  users: { landlordId: string; bothId: string },
+  availableFrom: Date,
+  city: IndianCity,
+  template: CityListingTemplate,
+  index: number,
+): {
+  listing: Prisma.ListingUncheckedCreateInput;
+  units: Prisma.RentableUnitUncheckedCreateInput[];
+} {
+  const suffix = String(index + 1).padStart(2, '0');
+  const listingId = `00000000-0000-4000-8000-0000000011${suffix}`;
+  const unitId = `00000000-0000-4000-8000-0000000021${suffix}`;
+  const title = `${template.title}, ${city.locality}`;
+  return {
+    listing: {
+      id: listingId,
+      landlordId: index % 2 === 0 ? users.landlordId : users.bothId,
+      title,
+      description: `${template.description} Located in ${city.locality}, ${city.name}.`,
+      propertyType: template.propertyType,
+      listingCategory: template.listingCategory,
+      addressLine: `${10 + index}, ${city.locality} Main Road`,
+      locality: city.locality,
+      landmark: city.landmark,
+      city: city.name,
+      district: city.district,
+      state: city.state,
+      postalCode: city.postalCode,
+      latitude: city.latitude,
+      longitude: city.longitude,
+      monthlyRentPaise: template.rentPaise,
+      securityDepositPaise: template.rentPaise * 2n,
+      maintenanceChargePaise: 150_000n,
+      maintenanceFrequency: 'monthly',
+      bedrooms: template.bedrooms,
+      bathrooms: template.bathrooms,
+      furnishingStatus: template.furnishingStatus,
+      floorNumber: 1 + (index % 4),
+      totalFloors: 4,
+      areaSqft: template.areaSqft,
+      amenities: template.amenities,
+      houseRules: 'No smoking indoors. Quiet hours after 10 PM.',
+      tenantPreferences: { preferred_tenant_types: template.tenantTypes },
+      availableFrom,
+      minimumStayMonths: 6,
+      occupancyLimit: template.occupancyLimit,
+      utilitiesIncluded: template.utilitiesIncluded,
+      utilitiesNotes: template.utilitiesIncluded ? 'Rent includes utilities and Wi-Fi.' : 'Billed at actuals.',
+      status: 'active',
+      publishedAt: new Date(),
+    },
+    units: [
+      {
+        id: unitId,
+        listingId,
+        label: 'Default',
+        unitType: template.unitType,
+        occupancyLimit: template.occupancyLimit,
+      },
+    ],
+  };
+}
+
 function buildListings(users: { landlordId: string; bothId: string }): {
   listing: Prisma.ListingUncheckedCreateInput;
   units: Prisma.RentableUnitUncheckedCreateInput[];
@@ -142,6 +333,7 @@ function buildListings(users: { landlordId: string; bothId: string }): {
   const roomId = '00000000-0000-4000-8000-000000001003';
 
   return [
+    ...buildCityListings(users, availableFrom),
     {
       listing: {
         id: flatId,

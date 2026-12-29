@@ -5,7 +5,11 @@ import { AppConfigService } from '../common/config/app-config.service';
 @Injectable()
 export class PrismaService extends PrismaClient implements OnModuleDestroy {
   constructor(config: AppConfigService) {
-    super({ datasources: { db: { url: config.databaseUrl } } });
+    super({
+      datasources: { db: { url: config.databaseUrl } },
+      // Integration tests subscribe to query events to assert bounded query counts.
+      log: config.isTest ? [{ emit: 'event', level: 'query' }] : [],
+    });
   }
 
   /** Lightweight connectivity probe used by readiness checks. */

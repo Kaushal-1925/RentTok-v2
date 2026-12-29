@@ -301,6 +301,7 @@ erDiagram
 ### listings
 - FKs: `landlord_id → users.id` (RESTRICT). Partial index `(landlord_id, status)`.
 - `status` enum: `draft | pending_review | active | paused | rented | rejected | archived`.
+- Moderation counters (migration `20261229000000_listing_moderation_counters`): `view_count int NOT NULL DEFAULT 0` (incremented asynchronously on public detail reads) and `requires_review boolean NOT NULL DEFAULT false` (set when commercial fields are edited on an `active`/`paused` listing; cleared on admin approval; `resume` moves a paused listing back to `pending_review` while it is set).
 - Checks: rent ≥ 0, deposit ≥ 0, maintenance ≥ 0, bedrooms ≥ 0, `area_sqft > 0` when present, `postal_code ~ '^[1-9][0-9]{5}$'` when country = 'IN', `minimum_stay_months >= 1` when present, `occupancy_limit >= 1`.
 - `search_vector` is a stored generated column: `setweight(to_tsvector('simple', coalesce(title,'')),'A') || setweight(to_tsvector('simple', coalesce(locality,'')||' '||coalesce(city,'')||' '||coalesce(landmark,'')),'B') || setweight(to_tsvector('simple', coalesce(description,'')),'C')`. Not expressible in Prisma schema → added via raw SQL in the Prisma migration (`Unsupported("tsvector")` field in schema).
 - Indexes: `GIN(search_vector)`, `GIN(amenities)`, `GIN(locality gin_trgm_ops)`, `GIN(city gin_trgm_ops)`, `GIST(location_geometry)`, btree `(status, city, monthly_rent_paise)`, `(status, available_from)`, `(status, property_type)`, `(status, created_at DESC, id DESC)` for keyset newest sort.
@@ -381,11 +382,12 @@ apps/api/prisma/migrations/<ts>_init/migration.sql   # Prisma Migrate DDL (table
       CHECK constraints, exclusion constraint (not expressible in Prisma schema)
 supabase/migrations/0001_rls.sql               # ENABLE ROW LEVEL SECURITY + policies (all envs)
 supabase/migrations/0002_storage.sql           # Supabase Storage buckets + policies (hosted/Supabase envs only)
+apps/api/prisma/migrations/20261229000000_listing_moderation_counters/migration.sql  # view_count, requires_review
 ```
 
 - `prisma migrate deploy` applies Prisma migrations; `0000_extensions.sql` and `0001_rls.sql` are applied by `infra/scripts` (native stack, via psql; `0002_storage.sql` is skipped there) or `supabase db push` (Docker/Supabase stack).
 - Prisma schema marks non-Prisma objects as `Unsupported(...)` and is never used to author them via `migrate dev` diffing them (documented in runbook; `prisma migrate dev` only for new Prisma-expressible changes, raw SQL edited into migration before commit).
-- Seeding: `apps/api/prisma/seed.ts` (`pnpm db:seed`) creates GoTrue users (admin API) + `users`/`profiles` + sample cities/states + demo listings in one idempotent run. `supabase/seed.sql` contains only extension/bootstrap statements for Supabase CLI; demo passwords are env-driven test-only values.
+- Seeding: `apps/api/prisma/seed.ts` (`pnpm db:seed`) creates GoTrue users (admin API) + `users`/`profiles` + demo listings in one idempotent run: 3 Bengaluru listings (multi-unit PG, shared flat, 2BHK) plus one active listing for each of the 21 non-Bengaluru cities in `apps/api/prisma/data/indian-cities.ts` (22-city reference list with state, district, PIN, locality, coordinates). All seed listings have deterministic ids (`00000000-0000-4000-8000-0000000011xx` / units `…21xx`). `supabase/seed.sql` contains only extension/bootstrap statements for Supabase CLI; demo passwords are env-driven test-only values.
 
 ## 5. RLS policy matrix (defense-in-depth)
 
@@ -395,7 +397,7 @@ RLS is enabled on every table. `rentok_api` (NestJS) owns objects and bypasses R
 |---|---|
 | users | own row |
 | profiles | own row; other users' public card via curated `public_profiles` view (display name, avatar, verification badge) |
-| listings | none directly; curated `public_listings` view (active only, no `address_line`, rounded coordinates) |
+| listings | none directly; curated `public_listings` view (active listings only, no `address_line`/internal counters, coordinates rounded to 3 decimals) |
 | listing_photos, rentable_units | rows of active listings via view / none directly |
 | applications, visits, tenancies, rent_records | rows where caller is tenant or landlord participant (`auth.uid()` mapped through `users.auth_user_id`) |
 | conversations, messages | conversations where caller is tenant or landlord; messages of those conversations |

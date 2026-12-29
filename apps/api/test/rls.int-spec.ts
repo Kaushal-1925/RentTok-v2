@@ -9,6 +9,57 @@ interface Fixtures {
   tenantId: string;
   landlordId: string;
   listingId: string;
+  pausedListingId: string;
+  activeUnitId: string;
+  activePhotoId: string;
+}
+
+function listingData(
+  landlordId: string,
+  status: 'active' | 'paused',
+  overrides: { title: string; city?: string },
+): {
+  landlordId: string;
+  title: string;
+  description: string;
+  propertyType: 'flat';
+  listingCategory: 'private_unit';
+  addressLine: string;
+  locality: string;
+  city: string;
+  district: string;
+  state: string;
+  postalCode: string;
+  latitude: number;
+  longitude: number;
+  monthlyRentPaise: bigint;
+  furnishingStatus: 'furnished';
+  availableFrom: Date;
+  occupancyLimit: number;
+  status: 'active' | 'paused';
+  publishedAt: Date | null;
+} {
+  return {
+    landlordId,
+    title: overrides.title,
+    description: 'Listing created for row-level security integration tests.',
+    propertyType: 'flat',
+    listingCategory: 'private_unit',
+    addressLine: 'Flat 4B, Secret Residency',
+    locality: 'Koramangala',
+    city: overrides.city ?? 'Bengaluru',
+    district: 'Bengaluru Urban',
+    state: 'Karnataka',
+    postalCode: '560034',
+    latitude: 12.9352,
+    longitude: 77.6245,
+    monthlyRentPaise: 2_500_000n,
+    furnishingStatus: 'furnished',
+    availableFrom: new Date('2026-02-01'),
+    occupancyLimit: 2,
+    status,
+    publishedAt: status === 'active' ? new Date() : null,
+  };
 }
 
 async function asRole<T>(
@@ -49,27 +100,22 @@ describe('Row-level security policies (integration)', () => {
       },
     });
     const listing = await prisma.listing.create({
-      data: {
-        landlordId: landlord.id,
-        title: 'RLS test listing',
-        description: 'Listing created for row-level security integration tests.',
-        propertyType: 'flat',
-        listingCategory: 'private_unit',
-        addressLine: 'Flat 4B, Secret Residency',
-        locality: 'Koramangala',
-        city: 'Bengaluru',
-        district: 'Bengaluru Urban',
-        state: 'Karnataka',
-        postalCode: '560034',
-        latitude: 12.9352,
-        longitude: 77.6245,
-        monthlyRentPaise: 2_500_000,
-        furnishingStatus: 'furnished',
-        availableFrom: new Date('2026-02-01'),
-        occupancyLimit: 2,
-        status: 'active',
-        publishedAt: new Date(),
-      },
+      data: listingData(landlord.id, 'active', { title: 'RLS test listing' }),
+    });
+    const pausedListing = await prisma.listing.create({
+      data: listingData(landlord.id, 'paused', { title: 'RLS paused listing', city: 'Pune' }),
+    });
+    const activeUnit = await prisma.rentableUnit.create({
+      data: { listingId: listing.id, label: 'Room A', unitType: 'room' },
+    });
+    await prisma.rentableUnit.create({
+      data: { listingId: pausedListing.id, label: 'Room A', unitType: 'room' },
+    });
+    const activePhoto = await prisma.listingPhoto.create({
+      data: { listingId: listing.id, storagePath: `${listing.id}/active.webp`, displayOrder: 0 },
+    });
+    await prisma.listingPhoto.create({
+      data: { listingId: pausedListing.id, storagePath: `${pausedListing.id}/paused.webp`, displayOrder: 0 },
     });
     await prisma.favorite.create({ data: { userId: tenant.id, listingId: listing.id } });
 
@@ -79,12 +125,15 @@ describe('Row-level security policies (integration)', () => {
       tenantId: tenant.id,
       landlordId: landlord.id,
       listingId: listing.id,
+      pausedListingId: pausedListing.id,
+      activeUnitId: activeUnit.id,
+      activePhotoId: activePhoto.id,
     };
   });
 
   afterAll(async () => {
     await prisma.favorite.deleteMany({ where: { listingId: fx.listingId } });
-    await prisma.listing.deleteMany({ where: { id: fx.listingId } });
+    await prisma.listing.deleteMany({ where: { id: { in: [fx.listingId, fx.pausedListingId] } } });
     await prisma.user.deleteMany({ where: { id: { in: [fx.tenantId, fx.landlordId] } } });
     await prisma.$disconnect();
   });
@@ -142,16 +191,39 @@ describe('Row-level security policies (integration)', () => {
     expect(visible).toBeDefined();
     expect(visible?.id).toBe(fx.listingId);
     expect(visible?.address_line).toBeUndefined();
-    expect(visible?.approximate_latitude).toBeCloseTo(12.94, 5);
-    expect(visible?.approximate_longitude).toBeCloseTo(77.62, 5);
+    expect(visible?.approximate_latitude).toBeCloseTo(12.935, 5);
+    expect(visible?.approximate_longitude).toBeCloseTo(77.625, 5);
 
     const photos = await asRole(prisma, 'authenticated', { sub: fx.tenantAuthId }, (tx) =>
-      tx.$queryRaw`SELECT * FROM public_listing_photos`,
+      tx.$queryRaw<{ id: string; listing_id: string; storage_path: string }[]>`SELECT * FROM public_listing_photos`,
     );
-    expect(photos).toHaveLength(0);
+    expect(photos.map((photo) => photo.id)).toEqual([fx.activePhotoId]);
+    expect(photos[0]?.listing_id).toBe(fx.listingId);
+    expect(photos.some((photo) => photo.listing_id === fx.pausedListingId)).toBe(false);
+
+    const units = await asRole(prisma, 'authenticated', { sub: fx.tenantAuthId }, (tx) =>
+      tx.$queryRaw<{ id: string; listing_id: string }[]>`SELECT * FROM public_rentable_units`,
+    );
+    expect(units.map((unit) => unit.id)).toEqual([fx.activeUnitId]);
+    expect(units[0]?.listing_id).toBe(fx.listingId);
 
     await expect(
       asRole(prisma, 'authenticated', { sub: fx.tenantAuthId }, (tx) => tx.$queryRaw`SELECT id FROM listings`),
+    ).rejects.toThrow(/permission denied/i);
+    await expect(
+      asRole(prisma, 'authenticated', { sub: fx.tenantAuthId }, (tx) => tx.$queryRaw`SELECT id FROM listing_photos`),
+    ).rejects.toThrow(/permission denied/i);
+    await expect(
+      asRole(prisma, 'authenticated', { sub: fx.tenantAuthId }, (tx) => tx.$queryRaw`SELECT id FROM rentable_units`),
+    ).rejects.toThrow(/permission denied/i);
+  });
+
+  it('denies anon reads of the curated marketplace views', async () => {
+    await expect(
+      asRole(prisma, 'anon', {}, (tx) => tx.$queryRaw`SELECT id FROM public_listings`),
+    ).rejects.toThrow(/permission denied/i);
+    await expect(
+      asRole(prisma, 'anon', {}, (tx) => tx.$queryRaw`SELECT id FROM public_listing_photos`),
     ).rejects.toThrow(/permission denied/i);
   });
 

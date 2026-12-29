@@ -94,4 +94,30 @@ describe('AllExceptionsFilter', () => {
     expect(c.status()).toBe(404);
     expect(c.body()).toEqual({ error: { code: 'NOT_FOUND', message: 'Resource not found' } });
   });
+
+  it('maps Multer size-limit errors to 413 PAYLOAD_TOO_LARGE', () => {
+    const c = capture();
+    const error = Object.assign(new Error('File too large'), { name: 'MulterError', code: 'LIMIT_FILE_SIZE' });
+    filter.catch(error, c.host);
+    expect(c.status()).toBe(413);
+    expect(c.body()).toMatchObject({
+      error: {
+        code: 'PAYLOAD_TOO_LARGE',
+        details: [{ field: 'file', code: 'file_too_large' }],
+      },
+    });
+  });
+
+  it('maps other Multer errors to 400 VALIDATION_ERROR', () => {
+    const c = capture();
+    const error = Object.assign(new Error('Unexpected field'), { name: 'MulterError', code: 'LIMIT_UNEXPECTED_FILE' });
+    filter.catch(error, c.host);
+    expect(c.status()).toBe(400);
+    expect(c.body()).toMatchObject({
+      error: {
+        code: 'VALIDATION_ERROR',
+        details: [{ field: 'file', code: 'LIMIT_UNEXPECTED_FILE' }],
+      },
+    });
+  });
 });

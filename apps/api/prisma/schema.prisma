@@ -285,6 +285,8 @@ model Listing {
   status                 ListingStatus         @default(draft)
   rejectionReason        String?               @map("rejection_reason") @db.Text
   publishedAt            DateTime?             @map("published_at") @db.Timestamptz(6)
+  viewCount              Int                   @default(0) @map("view_count")
+  requiresReview         Boolean               @default(false) @map("requires_review")
   searchVector           Unsupported("tsvector")? @map("search_vector")
   createdAt              DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt              DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)

@@ -369,6 +369,1215 @@
         ]
       }
     },
+    "/api/v1/search/listings": {
+      "get": {
+        "operationId": "SearchController_searchListings",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "Opaque cursor returned as `meta.next_cursor`",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Full-text query (websearch syntax, simple config)",
+            "schema": {
+              "maxLength": 120,
+              "type": "string"
+            }
+          },
+          {
+            "name": "city",
+            "required": false,
+            "in": "query",
+            "description": "Exact city match (case-insensitive)",
+            "schema": {
+              "maxLength": 120,
+              "type": "string"
+            }
+          },
+          {
+            "name": "locality",
+            "required": false,
+            "in": "query",
+            "description": "Locality substring / trigram match",
+            "schema": {
+              "maxLength": 120,
+              "type": "string"
+            }
+          },
+          {
+            "name": "postal_code",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "pattern": "^[1-9][0-9]{5}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "latitude",
+            "required": false,
+            "in": "query",
+            "description": "Requires longitude and radius_km",
+            "schema": {
+              "minimum": -90,
+              "maximum": 90,
+              "type": "number"
+            }
+          },
+          {
+            "name": "longitude",
+            "required": false,
+            "in": "query",
+            "description": "Requires latitude and radius_km",
+            "schema": {
+              "minimum": -180,
+              "maximum": 180,
+              "type": "number"
+            }
+          },
+          {
+            "name": "radius_km",
+            "required": false,
+            "in": "query",
+            "description": "Requires latitude and longitude",
+            "schema": {
+              "minimum": 1,
+              "maximum": 50,
+              "type": "number"
+            }
+          },
+          {
+            "name": "min_rent_paise",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 0,
+              "maximum": 1000000000000,
+              "type": "number"
+            }
+          },
+          {
+            "name": "max_rent_paise",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 0,
+              "maximum": 1000000000000,
+              "type": "number"
+            }
+          },
+          {
+            "name": "property_type",
+            "required": false,
+            "in": "query",
+            "description": "CSV or repeated param",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "single_room",
+                  "shared_room",
+                  "pg",
+                  "independent_room",
+                  "flat",
+                  "shared_flat",
+                  "entire_property"
+                ]
+              }
+            }
+          },
+          {
+            "name": "bedrooms",
+            "required": false,
+            "in": "query",
+            "description": "CSV or repeated param; 0 matches studio listings",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            }
+          },
+          {
+            "name": "furnishing",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "unfurnished",
+                  "semi_furnished",
+                  "furnished"
+                ]
+              }
+            }
+          },
+          {
+            "name": "amenities",
+            "required": false,
+            "in": "query",
+            "description": "Listing must contain all listed amenities",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "wifi",
+                  "air_conditioning",
+                  "power_backup",
+                  "water_supply_24x7",
+                  "lift",
+                  "covered_parking",
+                  "two_wheeler_parking",
+                  "gated_society",
+                  "security_guard",
+                  "cctv",
+                  "gym",
+                  "swimming_pool",
+                  "clubhouse",
+                  "park",
+                  "balcony",
+                  "washing_machine",
+                  "fridge",
+                  "modular_kitchen",
+                  "geyser",
+                  "meals",
+                  "laundry",
+                  "housekeeping",
+                  "pet_friendly"
+                ]
+              }
+            }
+          },
+          {
+            "name": "available_from",
+            "required": false,
+            "in": "query",
+            "description": "Listings available on or before this date",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "tenant_type",
+            "required": false,
+            "in": "query",
+            "description": "Matches preferred_tenant_types or \"any\"",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "family",
+                "bachelor",
+                "student",
+                "working_professional",
+                "any"
+              ]
+            }
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "description": "Defaults to relevance when q is provided, otherwise newest",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "relevance",
+                "newest",
+                "price_asc",
+                "price_desc",
+                "distance"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cursor-paginated public listing DTOs (plus distance_km when coordinates were supplied) inside { data, meta }",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PublicListingDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "Search active listings (full-text, filters, geospatial radius, cursor pagination)",
+        "tags": [
+          "search"
+        ]
+      }
+    },
+    "/api/v1/listings": {
+      "get": {
+        "operationId": "ListingsController_search",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "Opaque cursor returned as `meta.next_cursor`",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Full-text query (websearch syntax, simple config)",
+            "schema": {
+              "maxLength": 120,
+              "type": "string"
+            }
+          },
+          {
+            "name": "city",
+            "required": false,
+            "in": "query",
+            "description": "Exact city match (case-insensitive)",
+            "schema": {
+              "maxLength": 120,
+              "type": "string"
+            }
+          },
+          {
+            "name": "locality",
+            "required": false,
+            "in": "query",
+            "description": "Locality substring / trigram match",
+            "schema": {
+              "maxLength": 120,
+              "type": "string"
+            }
+          },
+          {
+            "name": "postal_code",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "pattern": "^[1-9][0-9]{5}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "latitude",
+            "required": false,
+            "in": "query",
+            "description": "Requires longitude and radius_km",
+            "schema": {
+              "minimum": -90,
+              "maximum": 90,
+              "type": "number"
+            }
+          },
+          {
+            "name": "longitude",
+            "required": false,
+            "in": "query",
+            "description": "Requires latitude and radius_km",
+            "schema": {
+              "minimum": -180,
+              "maximum": 180,
+              "type": "number"
+            }
+          },
+          {
+            "name": "radius_km",
+            "required": false,
+            "in": "query",
+            "description": "Requires latitude and longitude",
+            "schema": {
+              "minimum": 1,
+              "maximum": 50,
+              "type": "number"
+            }
+          },
+          {
+            "name": "min_rent_paise",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 0,
+              "maximum": 1000000000000,
+              "type": "number"
+            }
+          },
+          {
+            "name": "max_rent_paise",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 0,
+              "maximum": 1000000000000,
+              "type": "number"
+            }
+          },
+          {
+            "name": "property_type",
+            "required": false,
+            "in": "query",
+            "description": "CSV or repeated param",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "single_room",
+                  "shared_room",
+                  "pg",
+                  "independent_room",
+                  "flat",
+                  "shared_flat",
+                  "entire_property"
+                ]
+              }
+            }
+          },
+          {
+            "name": "bedrooms",
+            "required": false,
+            "in": "query",
+            "description": "CSV or repeated param; 0 matches studio listings",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            }
+          },
+          {
+            "name": "furnishing",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "unfurnished",
+                  "semi_furnished",
+                  "furnished"
+                ]
+              }
+            }
+          },
+          {
+            "name": "amenities",
+            "required": false,
+            "in": "query",
+            "description": "Listing must contain all listed amenities",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "wifi",
+                  "air_conditioning",
+                  "power_backup",
+                  "water_supply_24x7",
+                  "lift",
+                  "covered_parking",
+                  "two_wheeler_parking",
+                  "gated_society",
+                  "security_guard",
+                  "cctv",
+                  "gym",
+                  "swimming_pool",
+                  "clubhouse",
+                  "park",
+                  "balcony",
+                  "washing_machine",
+                  "fridge",
+                  "modular_kitchen",
+                  "geyser",
+                  "meals",
+                  "laundry",
+                  "housekeeping",
+                  "pet_friendly"
+                ]
+              }
+            }
+          },
+          {
+            "name": "available_from",
+            "required": false,
+            "in": "query",
+            "description": "Listings available on or before this date",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "tenant_type",
+            "required": false,
+            "in": "query",
+            "description": "Matches preferred_tenant_types or \"any\"",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "family",
+                "bachelor",
+                "student",
+                "working_professional",
+                "any"
+              ]
+            }
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "description": "Defaults to relevance when q is provided, otherwise newest",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "relevance",
+                "newest",
+                "price_asc",
+                "price_desc",
+                "distance"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cursor-paginated public listing DTOs inside { data, meta }",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PublicListingDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "Search active listings (alias of GET /search/listings)",
+        "tags": [
+          "listings"
+        ]
+      },
+      "post": {
+        "operationId": "ListingsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateListingDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerListingDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Create a draft listing with rentable units",
+        "tags": [
+          "listings"
+        ]
+      }
+    },
+    "/api/v1/listings/{id}": {
+      "get": {
+        "operationId": "ListingsController_getOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/PublicListingDto"
+                    },
+                    {
+                      "$ref": "#/components/schemas/OwnerListingDto"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND — unknown listing, or a non-active listing for anonymous/other callers"
+          }
+        },
+        "summary": "Listing detail: public DTO, or owner/admin DTO for the owner or an admin",
+        "tags": [
+          "listings"
+        ]
+      },
+      "patch": {
+        "operationId": "ListingsController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateListingDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerListingDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Update editable fields; commercial edits on an active listing send it back to review",
+        "tags": [
+          "listings"
+        ]
+      },
+      "delete": {
+        "operationId": "ListingsController_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Delete a draft/rejected listing or archive an archived/rented listing (idempotent 204)",
+        "tags": [
+          "listings"
+        ]
+      }
+    },
+    "/api/v1/listings/{id}/availability": {
+      "get": {
+        "operationId": "ListingsController_getAvailability",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AvailabilityDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND — unknown listing or not publicly visible"
+          }
+        },
+        "summary": "Per-unit availability and effective rent (no tenancy details)",
+        "tags": [
+          "listings"
+        ]
+      }
+    },
+    "/api/v1/listings/{id}/status": {
+      "patch": {
+        "operationId": "ListingsController_changeStatus",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StatusActionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerListingDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Owner status actions (submit, pause, resume, archive) or admin moderation (approve, reject)",
+        "tags": [
+          "listings"
+        ]
+      }
+    },
+    "/api/v1/listings/{id}/photos": {
+      "post": {
+        "operationId": "ListingsController_uploadPhoto",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "display_order": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 14
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListingPhotoDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Upload a listing photo (JPEG/PNG/WebP, max 10 MB) — processed synchronously into WebP variants",
+        "tags": [
+          "listings"
+        ]
+      }
+    },
+    "/api/v1/listings/{id}/photos/{photoId}": {
+      "delete": {
+        "operationId": "ListingsController_removePhoto",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "photoId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Remove a listing photo row and its stored objects",
+        "tags": [
+          "listings"
+        ]
+      }
+    },
+    "/api/v1/favorites": {
+      "get": {
+        "operationId": "FavoritesController_list",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "Opaque cursor returned as `meta.next_cursor`",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cursor-paginated favorites (public listing DTO + favorited_at + is_available) inside { data, meta }",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FavoriteListingDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "List saved listings (newest first, cursor paginated)",
+        "tags": [
+          "favorites"
+        ]
+      }
+    },
+    "/api/v1/favorites/{listingId}": {
+      "post": {
+        "operationId": "FavoritesController_add",
+        "parameters": [
+          {
+            "name": "listingId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Already saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FavoriteListingDto"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FavoriteListingDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Save a listing (idempotent: 201 on first save, 200 if already saved)",
+        "tags": [
+          "favorites"
+        ]
+      },
+      "delete": {
+        "operationId": "FavoritesController_remove",
+        "parameters": [
+          {
+            "name": "listingId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Remove a saved listing (idempotent 204)",
+        "tags": [
+          "favorites"
+        ]
+      }
+    },
+    "/api/v1/admin/listings": {
+      "get": {
+        "operationId": "AdminController_listListings",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "Opaque cursor returned as `meta.next_cursor`",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "description": "Moderation queue filter",
+            "schema": {
+              "default": "pending_review",
+              "type": "string",
+              "enum": [
+                "draft",
+                "pending_review",
+                "active",
+                "paused",
+                "rented",
+                "rejected",
+                "archived"
+              ]
+            }
+          },
+          {
+            "name": "city",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 120,
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Matches title, description or locality",
+            "schema": {
+              "maxLength": 120,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cursor-paginated owner/admin listing DTOs inside { data, meta }",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OwnerListingDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Moderation queue (defaults to pending_review), newest first",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/listings/{id}/approve": {
+      "post": {
+        "operationId": "AdminController_approve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerListingDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Approve a pending_review listing (sets published_at, clears requires_review)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/listings/{id}/reject": {
+      "post": {
+        "operationId": "AdminController_reject",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminReasonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerListingDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Reject a pending_review listing with a required reason",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/listings/{id}/archive": {
+      "post": {
+        "operationId": "AdminController_archive",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminReasonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerListingDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Admin archive of any non-archived listing with a required reason",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/health/live": {
       "get": {
         "operationId": "HealthController_live",
@@ -915,6 +2124,1512 @@
           "member_since",
           "role_public",
           "active_listings_count"
+        ]
+      },
+      "ListingPhotoDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "listing_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "url": {
+            "type": "string",
+            "description": "Full-size WebP (max 1600px)"
+          },
+          "thumb_url": {
+            "type": "string",
+            "description": "Thumbnail WebP (max 400px)"
+          },
+          "medium_url": {
+            "type": "string",
+            "description": "Medium WebP (max 800px)"
+          },
+          "display_order": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "listing_id",
+          "url",
+          "thumb_url",
+          "medium_url",
+          "display_order"
+        ]
+      },
+      "RentableUnitDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "label": {
+            "type": "string"
+          },
+          "unit_type": {
+            "type": "string",
+            "enum": [
+              "entire_place",
+              "room"
+            ]
+          },
+          "monthly_rent_override_paise": {
+            "type": "number",
+            "nullable": true,
+            "description": "Unit-specific rent override in paise"
+          },
+          "effective_rent_paise": {
+            "type": "number",
+            "description": "Rent actually charged for this unit in paise (override or listing rent)"
+          },
+          "occupancy_limit": {
+            "type": "number",
+            "nullable": true
+          },
+          "is_active": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "unit_type",
+          "monthly_rent_override_paise",
+          "effective_rent_paise",
+          "occupancy_limit",
+          "is_active"
+        ]
+      },
+      "RatingSummaryDto": {
+        "type": "object",
+        "properties": {
+          "avg": {
+            "type": "number",
+            "description": "Average rating rounded to 2 decimals (0 when count is 0)"
+          },
+          "count": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "avg",
+          "count"
+        ]
+      },
+      "LandlordCardDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "full_name": {
+            "type": "string"
+          },
+          "avatar_url": {
+            "type": "string",
+            "nullable": true
+          },
+          "verification_status": {
+            "type": "string",
+            "enum": [
+              "unverified",
+              "pending",
+              "verified",
+              "rejected"
+            ]
+          },
+          "member_since": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "full_name",
+          "avatar_url",
+          "verification_status",
+          "member_since"
+        ]
+      },
+      "PublicListingDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "property_type": {
+            "type": "string",
+            "enum": [
+              "single_room",
+              "shared_room",
+              "pg",
+              "independent_room",
+              "flat",
+              "shared_flat",
+              "entire_property"
+            ]
+          },
+          "listing_category": {
+            "type": "string",
+            "enum": [
+              "private_unit",
+              "shared_space",
+              "entire_property"
+            ]
+          },
+          "locality": {
+            "type": "string"
+          },
+          "landmark": {
+            "type": "string",
+            "nullable": true
+          },
+          "city": {
+            "type": "string"
+          },
+          "district": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "postal_code": {
+            "type": "string"
+          },
+          "country": {
+            "type": "string"
+          },
+          "approx_latitude": {
+            "type": "number",
+            "description": "Latitude rounded to 3 decimals (privacy-preserving)"
+          },
+          "approx_longitude": {
+            "type": "number",
+            "description": "Longitude rounded to 3 decimals (privacy-preserving)"
+          },
+          "monthly_rent_paise": {
+            "type": "number"
+          },
+          "security_deposit_paise": {
+            "type": "number"
+          },
+          "maintenance_charge_paise": {
+            "type": "number"
+          },
+          "maintenance_frequency": {
+            "type": "string",
+            "enum": [
+              "none",
+              "monthly",
+              "quarterly",
+              "semi_annual",
+              "annual",
+              "one_time"
+            ]
+          },
+          "currency": {
+            "type": "string"
+          },
+          "bedrooms": {
+            "type": "number",
+            "nullable": true
+          },
+          "bathrooms": {
+            "type": "number",
+            "nullable": true
+          },
+          "furnishing_status": {
+            "type": "string",
+            "enum": [
+              "unfurnished",
+              "semi_furnished",
+              "furnished"
+            ]
+          },
+          "floor_number": {
+            "type": "number",
+            "nullable": true
+          },
+          "total_floors": {
+            "type": "number",
+            "nullable": true
+          },
+          "area_sqft": {
+            "type": "number",
+            "nullable": true
+          },
+          "amenities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "house_rules": {
+            "type": "string",
+            "nullable": true
+          },
+          "tenant_preferences": {
+            "type": "object",
+            "nullable": true
+          },
+          "available_from": {
+            "type": "string",
+            "format": "date"
+          },
+          "minimum_stay_months": {
+            "type": "number",
+            "nullable": true
+          },
+          "occupancy_limit": {
+            "type": "number"
+          },
+          "utilities_included": {
+            "type": "boolean"
+          },
+          "utilities_notes": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "pending_review",
+              "active",
+              "paused",
+              "rented",
+              "rejected",
+              "archived"
+            ]
+          },
+          "photos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ListingPhotoDto"
+            }
+          },
+          "units": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RentableUnitDto"
+            }
+          },
+          "rating_summary": {
+            "$ref": "#/components/schemas/RatingSummaryDto"
+          },
+          "landlord": {
+            "$ref": "#/components/schemas/LandlordCardDto"
+          },
+          "published_at": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "distance_km": {
+            "type": "number",
+            "description": "Great-circle-ish distance from the search point, when coordinates were supplied"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "description",
+          "property_type",
+          "listing_category",
+          "locality",
+          "landmark",
+          "city",
+          "district",
+          "state",
+          "postal_code",
+          "country",
+          "approx_latitude",
+          "approx_longitude",
+          "monthly_rent_paise",
+          "security_deposit_paise",
+          "maintenance_charge_paise",
+          "maintenance_frequency",
+          "currency",
+          "bedrooms",
+          "bathrooms",
+          "furnishing_status",
+          "floor_number",
+          "total_floors",
+          "area_sqft",
+          "amenities",
+          "house_rules",
+          "tenant_preferences",
+          "available_from",
+          "minimum_stay_months",
+          "occupancy_limit",
+          "utilities_included",
+          "utilities_notes",
+          "status",
+          "photos",
+          "units",
+          "rating_summary",
+          "landlord",
+          "published_at",
+          "created_at",
+          "updated_at"
+        ]
+      },
+      "TenantPreferencesDto": {
+        "type": "object",
+        "properties": {
+          "preferred_tenant_types": {
+            "type": "array",
+            "description": "Matches tenant_type search requests",
+            "items": {
+              "type": "string",
+              "enum": [
+                "family",
+                "bachelor",
+                "student",
+                "working_professional",
+                "any"
+              ]
+            }
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 500
+          }
+        }
+      },
+      "RentableUnitInputDto": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "unit_type": {
+            "type": "string",
+            "enum": [
+              "entire_place",
+              "room"
+            ]
+          },
+          "monthly_rent_override_paise": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000000000000
+          },
+          "occupancy_limit": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 20
+          }
+        },
+        "required": [
+          "label",
+          "unit_type"
+        ]
+      },
+      "CreateListingDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 160
+          },
+          "description": {
+            "type": "string",
+            "minLength": 20,
+            "maxLength": 5000
+          },
+          "property_type": {
+            "type": "string",
+            "enum": [
+              "single_room",
+              "shared_room",
+              "pg",
+              "independent_room",
+              "flat",
+              "shared_flat",
+              "entire_property"
+            ]
+          },
+          "listing_category": {
+            "type": "string",
+            "enum": [
+              "private_unit",
+              "shared_space",
+              "entire_property"
+            ]
+          },
+          "address_line": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 240
+          },
+          "locality": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 120
+          },
+          "landmark": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 160
+          },
+          "city": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 120
+          },
+          "district": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 120
+          },
+          "state": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 120
+          },
+          "postal_code": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{5}$",
+            "example": "560001"
+          },
+          "latitude": {
+            "type": "number",
+            "minimum": -90,
+            "maximum": 90
+          },
+          "longitude": {
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180
+          },
+          "monthly_rent_paise": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000000000000,
+            "description": "Monthly rent in paise"
+          },
+          "security_deposit_paise": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000000000000,
+            "default": 0
+          },
+          "maintenance_charge_paise": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000000000000,
+            "default": 0
+          },
+          "maintenance_frequency": {
+            "type": "string",
+            "enum": [
+              "none",
+              "monthly",
+              "quarterly",
+              "semi_annual",
+              "annual",
+              "one_time"
+            ],
+            "default": "none"
+          },
+          "bedrooms": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 30
+          },
+          "bathrooms": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 30
+          },
+          "furnishing_status": {
+            "type": "string",
+            "enum": [
+              "unfurnished",
+              "semi_furnished",
+              "furnished"
+            ]
+          },
+          "floor_number": {
+            "type": "number",
+            "minimum": -5,
+            "maximum": 200
+          },
+          "total_floors": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 200
+          },
+          "area_sqft": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 1000000
+          },
+          "amenities": {
+            "type": "array",
+            "maxItems": 30,
+            "items": {
+              "type": "string",
+              "enum": [
+                "wifi",
+                "air_conditioning",
+                "power_backup",
+                "water_supply_24x7",
+                "lift",
+                "covered_parking",
+                "two_wheeler_parking",
+                "gated_society",
+                "security_guard",
+                "cctv",
+                "gym",
+                "swimming_pool",
+                "clubhouse",
+                "park",
+                "balcony",
+                "washing_machine",
+                "fridge",
+                "modular_kitchen",
+                "geyser",
+                "meals",
+                "laundry",
+                "housekeeping",
+                "pet_friendly"
+              ]
+            }
+          },
+          "house_rules": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "tenant_preferences": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TenantPreferencesDto"
+              }
+            ]
+          },
+          "available_from": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-03-01",
+            "description": "First date the property can be occupied"
+          },
+          "minimum_stay_months": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 60
+          },
+          "occupancy_limit": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 20
+          },
+          "utilities_included": {
+            "type": "boolean",
+            "default": false
+          },
+          "utilities_notes": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "units": {
+            "description": "Omit to auto-create a single \"Default\" unit (room for shared_space, entire_place otherwise)",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RentableUnitInputDto"
+            }
+          }
+        },
+        "required": [
+          "title",
+          "description",
+          "property_type",
+          "listing_category",
+          "address_line",
+          "locality",
+          "city",
+          "district",
+          "state",
+          "postal_code",
+          "latitude",
+          "longitude",
+          "monthly_rent_paise",
+          "furnishing_status",
+          "available_from",
+          "occupancy_limit"
+        ]
+      },
+      "OwnerListingDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "property_type": {
+            "type": "string",
+            "enum": [
+              "single_room",
+              "shared_room",
+              "pg",
+              "independent_room",
+              "flat",
+              "shared_flat",
+              "entire_property"
+            ]
+          },
+          "listing_category": {
+            "type": "string",
+            "enum": [
+              "private_unit",
+              "shared_space",
+              "entire_property"
+            ]
+          },
+          "locality": {
+            "type": "string"
+          },
+          "landmark": {
+            "type": "string",
+            "nullable": true
+          },
+          "city": {
+            "type": "string"
+          },
+          "district": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "postal_code": {
+            "type": "string"
+          },
+          "country": {
+            "type": "string"
+          },
+          "approx_latitude": {
+            "type": "number",
+            "description": "Latitude rounded to 3 decimals (privacy-preserving)"
+          },
+          "approx_longitude": {
+            "type": "number",
+            "description": "Longitude rounded to 3 decimals (privacy-preserving)"
+          },
+          "monthly_rent_paise": {
+            "type": "number"
+          },
+          "security_deposit_paise": {
+            "type": "number"
+          },
+          "maintenance_charge_paise": {
+            "type": "number"
+          },
+          "maintenance_frequency": {
+            "type": "string",
+            "enum": [
+              "none",
+              "monthly",
+              "quarterly",
+              "semi_annual",
+              "annual",
+              "one_time"
+            ]
+          },
+          "currency": {
+            "type": "string"
+          },
+          "bedrooms": {
+            "type": "number",
+            "nullable": true
+          },
+          "bathrooms": {
+            "type": "number",
+            "nullable": true
+          },
+          "furnishing_status": {
+            "type": "string",
+            "enum": [
+              "unfurnished",
+              "semi_furnished",
+              "furnished"
+            ]
+          },
+          "floor_number": {
+            "type": "number",
+            "nullable": true
+          },
+          "total_floors": {
+            "type": "number",
+            "nullable": true
+          },
+          "area_sqft": {
+            "type": "number",
+            "nullable": true
+          },
+          "amenities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "house_rules": {
+            "type": "string",
+            "nullable": true
+          },
+          "tenant_preferences": {
+            "type": "object",
+            "nullable": true
+          },
+          "available_from": {
+            "type": "string",
+            "format": "date"
+          },
+          "minimum_stay_months": {
+            "type": "number",
+            "nullable": true
+          },
+          "occupancy_limit": {
+            "type": "number"
+          },
+          "utilities_included": {
+            "type": "boolean"
+          },
+          "utilities_notes": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "pending_review",
+              "active",
+              "paused",
+              "rented",
+              "rejected",
+              "archived"
+            ]
+          },
+          "photos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ListingPhotoDto"
+            }
+          },
+          "units": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RentableUnitDto"
+            }
+          },
+          "rating_summary": {
+            "$ref": "#/components/schemas/RatingSummaryDto"
+          },
+          "landlord": {
+            "$ref": "#/components/schemas/LandlordCardDto"
+          },
+          "published_at": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "distance_km": {
+            "type": "number",
+            "description": "Great-circle-ish distance from the search point, when coordinates were supplied"
+          },
+          "address_line": {
+            "type": "string",
+            "description": "Exact street address — only ever returned to the owner or an admin"
+          },
+          "latitude": {
+            "type": "number",
+            "description": "Exact latitude — only ever returned to the owner or an admin"
+          },
+          "longitude": {
+            "type": "number",
+            "description": "Exact longitude — only ever returned to the owner or an admin"
+          },
+          "rejection_reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "requires_review": {
+            "type": "boolean",
+            "description": "True when a commercial edit on a paused listing needs re-approval"
+          },
+          "views_count": {
+            "type": "number"
+          },
+          "favorites_count": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "description",
+          "property_type",
+          "listing_category",
+          "locality",
+          "landmark",
+          "city",
+          "district",
+          "state",
+          "postal_code",
+          "country",
+          "approx_latitude",
+          "approx_longitude",
+          "monthly_rent_paise",
+          "security_deposit_paise",
+          "maintenance_charge_paise",
+          "maintenance_frequency",
+          "currency",
+          "bedrooms",
+          "bathrooms",
+          "furnishing_status",
+          "floor_number",
+          "total_floors",
+          "area_sqft",
+          "amenities",
+          "house_rules",
+          "tenant_preferences",
+          "available_from",
+          "minimum_stay_months",
+          "occupancy_limit",
+          "utilities_included",
+          "utilities_notes",
+          "status",
+          "photos",
+          "units",
+          "rating_summary",
+          "landlord",
+          "published_at",
+          "created_at",
+          "updated_at",
+          "address_line",
+          "latitude",
+          "longitude",
+          "rejection_reason",
+          "requires_review",
+          "views_count",
+          "favorites_count"
+        ]
+      },
+      "UnitAvailabilityDto": {
+        "type": "object",
+        "properties": {
+          "unit_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "label": {
+            "type": "string"
+          },
+          "unit_type": {
+            "type": "string",
+            "enum": [
+              "entire_place",
+              "room"
+            ]
+          },
+          "is_available": {
+            "type": "boolean"
+          },
+          "next_available_date": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "First available date when locked"
+          },
+          "effective_rent_paise": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "unit_id",
+          "label",
+          "unit_type",
+          "is_available",
+          "next_available_date",
+          "effective_rent_paise"
+        ]
+      },
+      "AvailabilityDto": {
+        "type": "object",
+        "properties": {
+          "listing_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "pending_review",
+              "active",
+              "paused",
+              "rented",
+              "rejected",
+              "archived"
+            ]
+          },
+          "available_from": {
+            "type": "string",
+            "format": "date"
+          },
+          "units": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnitAvailabilityDto"
+            }
+          }
+        },
+        "required": [
+          "listing_id",
+          "status",
+          "available_from",
+          "units"
+        ]
+      },
+      "UpdateListingDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 160
+          },
+          "description": {
+            "type": "string",
+            "minLength": 20,
+            "maxLength": 5000
+          },
+          "property_type": {
+            "type": "string",
+            "enum": [
+              "single_room",
+              "shared_room",
+              "pg",
+              "independent_room",
+              "flat",
+              "shared_flat",
+              "entire_property"
+            ]
+          },
+          "listing_category": {
+            "type": "string",
+            "enum": [
+              "private_unit",
+              "shared_space",
+              "entire_property"
+            ]
+          },
+          "address_line": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 240
+          },
+          "locality": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 120
+          },
+          "landmark": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 160
+          },
+          "city": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 120
+          },
+          "district": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 120
+          },
+          "state": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 120
+          },
+          "postal_code": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{5}$",
+            "example": "560001"
+          },
+          "latitude": {
+            "type": "number",
+            "minimum": -90,
+            "maximum": 90
+          },
+          "longitude": {
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180
+          },
+          "monthly_rent_paise": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000000000000,
+            "description": "Monthly rent in paise"
+          },
+          "security_deposit_paise": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000000000000,
+            "default": 0
+          },
+          "maintenance_charge_paise": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000000000000,
+            "default": 0
+          },
+          "maintenance_frequency": {
+            "type": "string",
+            "enum": [
+              "none",
+              "monthly",
+              "quarterly",
+              "semi_annual",
+              "annual",
+              "one_time"
+            ],
+            "default": "none"
+          },
+          "bedrooms": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 30
+          },
+          "bathrooms": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 30
+          },
+          "furnishing_status": {
+            "type": "string",
+            "enum": [
+              "unfurnished",
+              "semi_furnished",
+              "furnished"
+            ]
+          },
+          "floor_number": {
+            "type": "number",
+            "minimum": -5,
+            "maximum": 200
+          },
+          "total_floors": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 200
+          },
+          "area_sqft": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 1000000
+          },
+          "amenities": {
+            "type": "array",
+            "maxItems": 30,
+            "items": {
+              "type": "string",
+              "enum": [
+                "wifi",
+                "air_conditioning",
+                "power_backup",
+                "water_supply_24x7",
+                "lift",
+                "covered_parking",
+                "two_wheeler_parking",
+                "gated_society",
+                "security_guard",
+                "cctv",
+                "gym",
+                "swimming_pool",
+                "clubhouse",
+                "park",
+                "balcony",
+                "washing_machine",
+                "fridge",
+                "modular_kitchen",
+                "geyser",
+                "meals",
+                "laundry",
+                "housekeeping",
+                "pet_friendly"
+              ]
+            }
+          },
+          "house_rules": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "tenant_preferences": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TenantPreferencesDto"
+              }
+            ]
+          },
+          "available_from": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-03-01",
+            "description": "First date the property can be occupied"
+          },
+          "minimum_stay_months": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 60
+          },
+          "occupancy_limit": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 20
+          },
+          "utilities_included": {
+            "type": "boolean",
+            "default": false
+          },
+          "utilities_notes": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        }
+      },
+      "StatusActionDto": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "submit",
+              "pause",
+              "resume",
+              "archive",
+              "approve",
+              "reject"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "Required for reject; recorded in the audit log"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "FavoriteListingDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "property_type": {
+            "type": "string",
+            "enum": [
+              "single_room",
+              "shared_room",
+              "pg",
+              "independent_room",
+              "flat",
+              "shared_flat",
+              "entire_property"
+            ]
+          },
+          "listing_category": {
+            "type": "string",
+            "enum": [
+              "private_unit",
+              "shared_space",
+              "entire_property"
+            ]
+          },
+          "locality": {
+            "type": "string"
+          },
+          "landmark": {
+            "type": "string",
+            "nullable": true
+          },
+          "city": {
+            "type": "string"
+          },
+          "district": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "postal_code": {
+            "type": "string"
+          },
+          "country": {
+            "type": "string"
+          },
+          "approx_latitude": {
+            "type": "number",
+            "description": "Latitude rounded to 3 decimals (privacy-preserving)"
+          },
+          "approx_longitude": {
+            "type": "number",
+            "description": "Longitude rounded to 3 decimals (privacy-preserving)"
+          },
+          "monthly_rent_paise": {
+            "type": "number"
+          },
+          "security_deposit_paise": {
+            "type": "number"
+          },
+          "maintenance_charge_paise": {
+            "type": "number"
+          },
+          "maintenance_frequency": {
+            "type": "string",
+            "enum": [
+              "none",
+              "monthly",
+              "quarterly",
+              "semi_annual",
+              "annual",
+              "one_time"
+            ]
+          },
+          "currency": {
+            "type": "string"
+          },
+          "bedrooms": {
+            "type": "number",
+            "nullable": true
+          },
+          "bathrooms": {
+            "type": "number",
+            "nullable": true
+          },
+          "furnishing_status": {
+            "type": "string",
+            "enum": [
+              "unfurnished",
+              "semi_furnished",
+              "furnished"
+            ]
+          },
+          "floor_number": {
+            "type": "number",
+            "nullable": true
+          },
+          "total_floors": {
+            "type": "number",
+            "nullable": true
+          },
+          "area_sqft": {
+            "type": "number",
+            "nullable": true
+          },
+          "amenities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "house_rules": {
+            "type": "string",
+            "nullable": true
+          },
+          "tenant_preferences": {
+            "type": "object",
+            "nullable": true
+          },
+          "available_from": {
+            "type": "string",
+            "format": "date"
+          },
+          "minimum_stay_months": {
+            "type": "number",
+            "nullable": true
+          },
+          "occupancy_limit": {
+            "type": "number"
+          },
+          "utilities_included": {
+            "type": "boolean"
+          },
+          "utilities_notes": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "pending_review",
+              "active",
+              "paused",
+              "rented",
+              "rejected",
+              "archived"
+            ]
+          },
+          "photos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ListingPhotoDto"
+            }
+          },
+          "units": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RentableUnitDto"
+            }
+          },
+          "rating_summary": {
+            "$ref": "#/components/schemas/RatingSummaryDto"
+          },
+          "landlord": {
+            "$ref": "#/components/schemas/LandlordCardDto"
+          },
+          "published_at": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "distance_km": {
+            "type": "number",
+            "description": "Great-circle-ish distance from the search point, when coordinates were supplied"
+          },
+          "favorited_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "is_available": {
+            "type": "boolean",
+            "description": "True when the listing is active and its landlord account is active"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "description",
+          "property_type",
+          "listing_category",
+          "locality",
+          "landmark",
+          "city",
+          "district",
+          "state",
+          "postal_code",
+          "country",
+          "approx_latitude",
+          "approx_longitude",
+          "monthly_rent_paise",
+          "security_deposit_paise",
+          "maintenance_charge_paise",
+          "maintenance_frequency",
+          "currency",
+          "bedrooms",
+          "bathrooms",
+          "furnishing_status",
+          "floor_number",
+          "total_floors",
+          "area_sqft",
+          "amenities",
+          "house_rules",
+          "tenant_preferences",
+          "available_from",
+          "minimum_stay_months",
+          "occupancy_limit",
+          "utilities_included",
+          "utilities_notes",
+          "status",
+          "photos",
+          "units",
+          "rating_summary",
+          "landlord",
+          "published_at",
+          "created_at",
+          "updated_at",
+          "favorited_at",
+          "is_available"
+        ]
+      },
+      "AdminReasonDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 500,
+            "description": "Recorded in the audit log and shown to the owner"
+          }
+        },
+        "required": [
+          "reason"
         ]
       }
     }
