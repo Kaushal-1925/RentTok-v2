@@ -6,20 +6,26 @@ import { ThrottlerModule, type ThrottlerModuleOptions } from '@nestjs/throttler'
 import { ThrottlerStorageRedisService } from '@nest-lab/throttler-storage-redis';
 import { LoggerModule } from 'nestjs-pino';
 import { AdminModule } from './admin/admin.module';
+import { ApplicationsModule } from './applications/applications.module';
 import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
 import { AppThrottlerGuard, JwtAuthGuard } from './common/auth';
+import { ConversationsModule } from './conversations/conversations.module';
 import { AppConfigModule } from './common/config/app-config.module';
 import { AppConfigService } from './common/config/app-config.service';
 import { RedisModule } from './common/redis/redis.module';
 import { FavoritesModule } from './favorites/favorites.module';
 import { HealthModule } from './health/health.module';
+import { JobsModule } from './jobs/jobs.module';
 import { ListingsModule } from './listings/listings.module';
+import { NotificationsModule } from './notifications/notifications.module';
+import { RealtimeModule } from './realtime/realtime.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { ProfilesModule } from './profiles/profiles.module';
 import { SearchModule } from './search/search.module';
 import { StorageModule } from './storage';
 import { UsersModule } from './users/users.module';
+import { VisitsModule } from './visits/visits.module';
 
 const REQUEST_ID_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
 
@@ -93,12 +99,18 @@ function buildThrottlerOptions(config: AppConfigService): ThrottlerModuleOptions
     RedisModule,
     StorageModule,
     AuditModule,
+    NotificationsModule,
+    RealtimeModule,
     UsersModule,
     AuthModule,
     ProfilesModule,
     SearchModule,
     ListingsModule,
     FavoritesModule,
+    VisitsModule,
+    ApplicationsModule,
+    ConversationsModule,
+    JobsModule,
     AdminModule,
     HealthModule,
   ],

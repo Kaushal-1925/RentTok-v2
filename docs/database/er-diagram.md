@@ -325,6 +325,7 @@ erDiagram
 - FKs to listing, optional unit, tenant (users), landlord (users); CHECK tenant_id <> landlord_id.
 - Indexes: `(tenant_id, status, requested_date)`, `(landlord_id, status, requested_date)`, `(listing_id, created_at)`.
 - Time slots: validated string enum (`morning_0900_1200`, `afternoon_1200_1500`, `evening_1500_1800`, `flexible`) — display labels in app.
+- Migration `20261229010000_phase4_visit_notes`: `response_note text` (landlord rejection reason or reschedule note) and `cancellation_reason text` (optional cancel reason); tenant notes stay in `notes`. Partial unique index `property_visits_open_slot_idx` on `(tenant_id, listing_id, requested_date, requested_time_slot) WHERE status = 'requested'` prevents duplicate open visit requests (409 `DUPLICATE_VISIT`). The service also pre-checks and maps unique conflicts.
 
 ### rental_applications
 - `unit_id` nullable; service resolves to the listing's default unit when the listing has exactly one unit, and requires an explicit unit choice when multi-unit.
@@ -343,7 +344,7 @@ erDiagram
       daterange(start_date, COALESCE(end_date, 'infinity'::date), '[)') WITH &&
     ) WHERE (tenancy_status IN ('pending_agreement','active'));
   ```
-  Guarantees no overlapping pending or active tenancies on the same unit, including open-ended ones (`end_date IS NULL` → infinity). Conflicts surface as `23P01 exclusion_violation` → mapped to `409 TENANCY_CONFLICT`.
+  Guarantees no overlapping pending or active tenancies on the same unit, including open-ended ones (`end_date IS NULL` → infinity). Conflicts surface as `23P01 exclusion_violation` (Prisma raises `PrismaClientUnknownRequestError` with `23P01` / `tenancies_unit_no_overlap` in the message; the service also handles Prisma known error codes P2002/P2004/P2010 for unique conflicts) → mapped to `409 TENANCY_CONFLICT` by `isTenancyConflictError`.
 - Indexes: `(tenant_id, tenancy_status)`, `(landlord_id, tenancy_status)`, `(unit_id)` (GIST constraint creates its own), `(listing_id)`.
 - `terms` jsonb snapshot: `{ notice_period_days, utilities: { electricity, water, internet }, house_rules, maintenance_included, ... }` — agreed values, versioned by updating before activation and recorded in `audit_logs`.
 - CHECK `end_date IS NULL OR end_date > start_date`; `monthly_rent_paise >= 0`, `security_deposit_paise >= 0`.
@@ -383,6 +384,7 @@ apps/api/prisma/migrations/<ts>_init/migration.sql   # Prisma Migrate DDL (table
 supabase/migrations/0001_rls.sql               # ENABLE ROW LEVEL SECURITY + policies (all envs)
 supabase/migrations/0002_storage.sql           # Supabase Storage buckets + policies (hosted/Supabase envs only)
 apps/api/prisma/migrations/20261229000000_listing_moderation_counters/migration.sql  # view_count, requires_review
+apps/api/prisma/migrations/20261229010000_phase4_visit_notes/migration.sql  # property_visits.response_note, cancellation_reason, partial unique open-slot index
 ```
 
 - `prisma migrate deploy` applies Prisma migrations; `0000_extensions.sql` and `0001_rls.sql` are applied by `infra/scripts` (native stack, via psql; `0002_storage.sql` is skipped there) or `supabase db push` (Docker/Supabase stack).

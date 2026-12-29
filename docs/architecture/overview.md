@@ -154,10 +154,11 @@ Uploads go through NestJS multipart endpoints: mime sniffing (magic bytes), allo
 - Reconnect recovery: clients reconnect with backoff, re-join rooms, then resync via REST (`GET /conversations/:id/messages?after=<lastMessageId>`, `GET /notifications?after=...`, entity GETs). Message delivery is at-least-once; clients de-duplicate by message id.
 - Typing indicators are ephemeral (not persisted). Read receipts: `POST /conversations/:id/read` updates `messages.read_at` for the reader's counterpart messages then emits `message:read`.
 - Push: notification creation enqueues a BullMQ job; worker respects `notification_preferences` and sends via FCM driver (production) or logs (dev). Device tokens registered via `POST /notifications/device-tokens`.
+- **Phase 4 status:** publication hooks are live — `RealtimeService` publishes the events above to the Redis channel `rentok:realtime:events` (JSON `{ namespace, event, rooms, payload, emitted_at }`) after the DB commit, best-effort and skipped during OpenAPI export. The Socket.IO gateways that subscribe to the channel and enforce room joins land in Phase 6; until then REST polling/resync is the client contract.
 
 ## 9. Notifications
 
-`notifications` row per in-app event (`type`, `title`, `body`, `payload` JSON with deep-link info), plus optional push. Types: `application_created`, `application_updated`, `visit_created`, `visit_updated`, `message_new` (pushed only when socket not connected — simplified: preference-gated push), `tenancy_updated`, `rent_record_updated`, `listing_moderated`, `report_updated`, `account_action`. Preferences: per-type `{in_app, push}` stored in `notification_preferences`; defaults all on except `message_new.push` (on). Read/unread via `read_at`; `read-all` bulk update. All queries scoped to `user_id = caller`.
+`notifications` row per in-app event (`type`, `title`, `body`, `payload` JSON with deep-link info), plus optional push. Types: `application_created`, `application_updated`, `visit_created`, `visit_updated`, `message_new` (pushed only when socket not connected — simplified: preference-gated push), `tenancy_updated`, `rent_record_updated`, `listing_moderated`, `report_updated`, `account_action`. Preferences: per-type `{in_app, push}` stored in `notification_preferences`; defaults all on except `message_new.push` (on). Read/unread via `read_at`; `read-all` bulk update. All queries scoped to `user_id = caller`. **Phase 4 status:** persistence is implemented (`NotificationsService.create` inside caller transactions, skipping rows when `in_app` is disabled for the type); readable endpoints, read-all, device tokens and push dispatch land in Phase 6.
 
 ## 10. Background jobs (BullMQ)
 
@@ -167,6 +168,8 @@ Uploads go through NestJS multipart endpoints: mime sniffing (magic bytes), allo
 | `push` | FCM dispatch with preference check, token cleanup on invalid registration |
 | `expiry` | Expire stale `pending/under_review` applications; expire unconfirmed `pending_agreement` tenancies (release unit lock) — runs via repeating scheduler guarded by a Redis lock |
 | `maintenance` | Cache warmups, stale draft notifications (optional, low priority) |
+
+**Phase 4 status:** the `expiry` queue is implemented with BullMQ (`upsertJobScheduler`): scheduler `expiry:applications` enqueues job `expire-applications` every 10 minutes; the worker runs in-process in the API and flips overdue `pending|under_review` applications to `expired` with an audit row per application (`ApplicationsExpiryService.expireOverdueApplications`, idempotent). The scheduler is disabled when `NODE_ENV=test` or `RENTOK_EXPORT=1`, and Redis connection options are parsed from `REDIS_URL` (`redisConnectionFromUrl`). Tenancy confirmation expiry and the `push`/`media`/`maintenance` jobs remain for later phases.
 
 ## 11. Observability & operations
 

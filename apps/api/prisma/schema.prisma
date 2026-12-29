@@ -361,6 +361,8 @@ model PropertyVisit {
   proposedTimeSlot   String?     @map("proposed_time_slot") @db.VarChar(32)
   status             VisitStatus @default(requested)
   notes              String?     @db.Text
+  responseNote       String?     @map("response_note") @db.Text
+  cancellationReason String?     @map("cancellation_reason") @db.Text
   createdAt          DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt          DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
 

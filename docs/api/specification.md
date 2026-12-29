@@ -24,10 +24,10 @@ Error:
 | 401 | `UNAUTHORIZED` | Missing/invalid/expired token |
 | 403 | `FORBIDDEN` | Not owner/participant/role; `ACCOUNT_SUSPENDED` |
 | 404 | `NOT_FOUND` | Missing resource **or** no access (IDOR hiding) |
-| 409 | `CONFLICT` | Generic uniqueness conflicts (`DUPLICATE_APPLICATION`, `TENANCY_CONFLICT`, `ALREADY_EXISTS` in details) |
+| 409 | `CONFLICT` | Generic uniqueness conflicts; domain-specific conflict codes are returned directly in `error.code`: `DUPLICATE_VISIT`, `DUPLICATE_APPLICATION`, `TENANCY_CONFLICT`, `ALREADY_EXISTS` |
 | 413 | `PAYLOAD_TOO_LARGE` | Upload limits |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | Upload type checks |
-| 422 | `BUSINESS_RULE_VIOLATION` | e.g. review before completion, rent record on inactive tenancy |
+| 422 | `BUSINESS_RULE_VIOLATION` | Business-rule violations; domain codes in `error.code` include `SELF_VISIT`, `LISTING_NOT_ACTIVE`, `INVALID_UNIT`, `SELF_APPLICATION`, `MOVE_IN_DATE_UNAVAILABLE`, `UNIT_REQUIRED`, `NO_ACTIVE_UNIT`, `SELF_CONVERSATION`, plus e.g. review before completion, rent record on inactive tenancy |
 | 429 | `RATE_LIMITED` | Throttle buckets |
 | 500 | `INTERNAL_ERROR` | Sanitized; details only in logs/Sentry |
 
@@ -117,27 +117,29 @@ Only `status='active'` listings. Response items = public listing DTO + `distance
 
 | Method | Path | Auth | Notes |
 |---|---|---|---|
-| POST | `/visits` | T/B | `{ listing_id, unit_id?, requested_date, requested_time_slot, notes? }` → `requested`. Listing must be active; tenant cannot be the landlord; date not in past; no duplicate `requested` visit for same tenant+listing+date+slot. 201. Landlord notified. |
-| GET | `/visits` | auth | Caller's visits (as tenant or landlord). Filters: `role=tenant\|landlord`, `status`, `listing_id`; cursor pagination on `(requested_date, id)`. |
-| GET | `/visits/:id` | participant | Full detail incl. counterpart public card. Non-participant → 404. |
-| PATCH | `/visits/:id` | participant | Landlord: `{ action: "accept" }` → `accepted`; `{ action: "reject", reason? }` → `rejected`; `{ action: "reschedule", proposed_date, proposed_time_slot, note? }` → `rescheduled`. Tenant: `{ action: "accept_reschedule" }` → `accepted` (adopts proposed slot). Either participant: `{ action: "complete" }` on `accepted` → `completed`. |
-| POST | `/visits/:id/cancel` | participant | Allowed from `requested/accepted/rescheduled` → `cancelled`. Optional `reason`. |
+| POST | `/visits` | T/B | `{ listing_id, unit_id?, requested_date, requested_time_slot, notes? }` → `requested`. Listing must be active (`422 LISTING_NOT_ACTIVE`); tenant cannot be the landlord (`422 SELF_VISIT`); date not in past (`422` detail on `requested_date`); unit auto-resolved when the listing has a single active unit, optional otherwise (`422 INVALID_UNIT` for foreign/inactive units); no duplicate `requested` visit for same tenant+listing+date+slot (`409 DUPLICATE_VISIT`, enforced by partial unique index `property_visits_open_slot_idx`). 201. Landlord notified (`visit_created`). |
+| GET | `/visits` | auth | Caller's visits (as tenant or landlord). Filters: `role=tenant\|landlord`, `status`, `listing_id`; cursor pagination on `(requested_date DESC, id DESC)` with `limit` (default 20, max 50). |
+| GET | `/visits/:id` | participant | Full detail incl. `tenant`, `landlord`, `counterpart` public cards, `response_note` (reject reason or reschedule note) and `cancellation_reason`. Non-participant → 404. |
+| PATCH | `/visits/:id` | participant | Landlord: `{ action: "accept" }` → `accepted`; `{ action: "reject", reason? }` → `rejected` (reason stored in `response_note`); `{ action: "reschedule", proposed_date, proposed_time_slot, note? }` → `rescheduled` (date not in past; note stored in `response_note`). Tenant: `{ action: "accept_reschedule" }` → `accepted` (adopts proposed date/slot into `requested_date`/`requested_time_slot` and clears proposed fields). Either participant: `{ action: "complete" }` on `accepted` → `completed`. Participant wrong role → 403; invalid transition → 400 `INVALID_STATE_TRANSITION`. |
+| POST | `/visits/:id/cancel` | participant | Allowed from `requested/accepted/rescheduled` → `cancelled`. Optional `reason` stored in `cancellation_reason`. Returns 200 with updated visit. |
 
-State machine: `requested → accepted | rejected | rescheduled | cancelled`; `rescheduled → accepted | rejected | cancelled`; `accepted → completed | cancelled`. Each transition: realtime `visit:updated` to both user rooms + in-app notification + audit log.
+State machine: `requested → accepted | rejected | rescheduled | cancelled`; `rescheduled → accepted | rejected | cancelled`; `accepted → completed | cancelled`. Each transition: realtime `visit:updated` to both user rooms + in-app notification (preference-gated) + audit log (`visit.created|accepted|rejected|rescheduled|reschedule_accepted|completed|cancelled`). Responses use `response_note: string | null` and `cancellation_reason: string | null`; tenant notes remain in `notes`.
 
 ## 7. Rental applications
 
 | Method | Path | Auth | Notes |
 |---|---|---|---|
-| POST | `/applications` | T/B (not the listing's landlord) | `{ listing_id, unit_id?, proposed_move_in_date, proposed_duration_months (1–60), proposed_rent_paise, tenant_message? (≤1500 chars) }` → `pending`. Listing active; unit resolved (single-unit auto; multi-unit requires `unit_id`); `proposed_move_in_date >= available_from` (or today); duplicate active application for same tenant+unit → 409 `DUPLICATE_APPLICATION`. 201; landlord notified (`application:created`). |
-| GET | `/applications` | auth | Caller's applications (as tenant and/or landlord). Filters: `role=tenant\|landlord`, `status`, `listing_id`; cursor on `(created_at DESC, id DESC)`. |
-| GET | `/applications/:id` | participant | Detail incl. listing summary, counterpart public card, and (for landlord or once accepted) tenant message; exact address included only when `accepted` and caller is participant. |
-| PATCH | `/applications/:id` | tenant (message/terms while pending/under_review); landlord (mark `under_review`) | Tenant: `{ tenant_message?, proposed_move_in_date?, proposed_duration_months?, proposed_rent_paise? }` while `pending`. Landlord: `{ action: "start_review" }` `pending → under_review`. |
-| POST | `/applications/:id/accept` | listing landlord | Single transaction: lock unit → verify state (`pending\|under_review`) → conflict check (active/pending_agreement tenancy overlap) → application `accepted`, `decided_at` → create tenancy `pending_agreement` snapshotting terms (`start_date=proposed_move_in_date`, `end_date = start + duration - 1 day`, rent/deposit/maintenance from listing+unit, `terms` from listing defaults) → reject? **No** — other applications remain as-is until tenant withdraws or they expire (landlord may reject manually). → audit log → notify tenant (`application:updated`, `tenancy:updated`). Returns `{ application, tenancy }`. 409 `TENANCY_CONFLICT` on overlap. |
-| POST | `/applications/:id/reject` | listing landlord | `{ reason? }`; from `pending\|under_review` → `rejected`. Tenant notified. |
-| POST | `/applications/:id/withdraw` | applicant tenant | From `pending\|under_review` → `withdrawn`. Landlord notified. |
+| POST | `/applications` | T/B (not the listing's landlord) | `{ listing_id, unit_id?, proposed_move_in_date, proposed_duration_months (1–60), proposed_rent_paise, tenant_message? (≤1500 chars) }` → `pending` with `expires_at = now + APPLICATION_VALIDITY_DAYS` (default 14). Listing active (`422 LISTING_NOT_ACTIVE`); self-application → `422 SELF_APPLICATION`; unit resolved (single active unit auto; multi-unit requires `unit_id` → `422 UNIT_REQUIRED`; no active unit → `422 NO_ACTIVE_UNIT`; foreign/inactive unit → `422 INVALID_UNIT`); `proposed_move_in_date >= max(today, available_from)` else `422 MOVE_IN_DATE_UNAVAILABLE`; duplicate active application for same tenant+unit → 409 `DUPLICATE_APPLICATION` (partial unique index + pre-check). 201; landlord notified (`application_created`); realtime `application:created`; audit `application.created`. |
+| GET | `/applications` | auth | Caller's applications (as tenant and/or landlord). Filters: `role=tenant\|landlord`, `status`, `listing_id`; cursor on `(created_at DESC, id DESC)`. List items never include `exact_address`. |
+| GET | `/applications/:id` | participant | Detail incl. listing summary, `tenant`/`landlord`/`counterpart` public cards, `tenant_message` (always for participants), and `exact_address` (full address + exact coordinates) only when `accepted` and caller is participant (else `null`). Non-participant → 404. |
+| PATCH | `/applications/:id` | tenant (message/terms while `pending` only); landlord (mark `under_review`) | Tenant: `{ tenant_message?, proposed_move_in_date?, proposed_duration_months?, proposed_rent_paise? }` while `pending` only; non-pending edit → 400 `INVALID_STATE_TRANSITION`; cannot send `action`. Landlord: `{ action: "start_review" }` `pending → under_review` (and nothing else; tenant sending `start_review` → 403). |
+| POST | `/applications/:id/accept` | listing landlord | Single transaction (`maxWait` 10s / timeout 20s): lock unit row (`FOR UPDATE`) → lock application row → re-verify state (`pending\|under_review`; else 400 `INVALID_STATE_TRANSITION`) → conflict check (tenancy on same unit with status `pending_agreement\|active` overlapping `[proposed_move_in_date, end_date]`, open-ended end counts) → application `accepted`, `decided_at` → create tenancy `pending_agreement` snapshotting terms (`start_date=proposed_move_in_date`, `end_date = leaseEndDate(start, duration)` = inclusive start + N months − 1 day, rent = unit override ?? listing rent, deposit/maintenance from listing, `terms = { house_rules, utilities_included, utilities_notes, minimum_stay_months, occupancy_limit, proposed_duration_months }`) → audit (`application.accepted`, `tenancy.created`) → notify tenant (`application_updated`, `tenancy_updated`) → realtime `application:updated` + `tenancy:updated`. Other applications remain as-is until tenant withdraws or they expire. Returns `{ application, tenancy }`. 409 `TENANCY_CONFLICT` on overlap or exclusion-constraint (`23P01`) violation. |
+| POST | `/applications/:id/reject` | listing landlord | `{ reason? }` (stored in `decision_note`); from `pending\|under_review` → `rejected`. Tenant notified (`application_updated`); audit `application.rejected`. Returns 200 updated application. |
+| POST | `/applications/:id/withdraw` | applicant tenant | From `pending\|under_review` → `withdrawn`. Landlord notified; audit `application.withdrawn`. Returns 200 updated application. |
 
-Only the listing's landlord can accept/reject; tenant can never accept or reject (tested).
+Only the listing's landlord can accept/reject; tenant can never accept or reject (403; tested). Non-participants receive 404 on every application endpoint. Overdue `pending`/`under_review` applications are flipped to `expired` by the BullMQ expiry job (`audit application.expired`, actor null; idempotent).
+
+State machine: `pending → under_review | accepted | rejected | withdrawn | expired`; `under_review → accepted | rejected | withdrawn | expired`. Audit actions: `application.created|updated|review_started|accepted|rejected|withdrawn|expired`.
 
 ## 8. Tenancies
 
@@ -172,11 +174,13 @@ No payment-collection/verification endpoints exist. Responses include `"verified
 
 | Method | Path | Auth | Notes |
 |---|---|---|---|
-| GET | `/conversations` | auth | Caller's conversations, cursor `(last_message_at DESC NULLS LAST, id DESC)`; items: listing summary, counterpart public card, last message preview, unread count. |
-| POST | `/conversations` | T/B (tenant side) | `{ listing_id, message? }` → find-or-create by unique `(listing_id, tenant_id, landlord_id)`; tenant must not be listing landlord; listing active (or existing conversation). Optional first message persisted + broadcast. 200 existing / 201 created. |
-| GET | `/conversations/:id/messages` | participant | Cursor history `(created_at DESC, id DESC)`; supports `?after=<messageId>` for reconnect resync (ascending). Max 100 per page. |
-| POST | `/conversations/:id/messages` | participant | `{ body (1..4000 chars, or attachment via multipart with optional body) }` → persists, updates `last_message_at`, emits `message:new` to `conversation:{id}` room + counterpart `user:{id}` notification (push if offline prefs allow). 201. |
-| POST | `/conversations/:id/read` | participant | Marks counterpart messages in conversation as read (up to optional `message_id`); emits `message:read`. Returns `{ unread_count: 0 }`. |
+| GET | `/conversations` | auth | Caller's conversations, cursor `(last_message_at DESC NULLS LAST, id DESC)` (manual keyset, `NULLS LAST`); items: listing summary, counterpart public card, last message preview (`body` collapsed/truncated to 160 chars incl. `…`), unread count. `meta` includes `limit`. |
+| POST | `/conversations` | T/B (tenant side) | `{ listing_id, message? }` → find-or-create by unique `(listing_id, tenant_id, landlord_id)`; tenant must not be listing landlord (`422 SELF_CONVERSATION`); new conversation requires active listing + active landlord (`422 LISTING_NOT_ACTIVE` where applicable). Optional first message (1..4000 trimmed chars) persisted + notification/event. Existing conversation returned 200 even if the listing is no longer active; any `message` in the repeat request is ignored. 201 created / 200 existing. Audit `conversation.created`. |
+| GET | `/conversations/:id/messages` | participant | Cursor history by default `(created_at DESC, id DESC)`, `limit` default 50 max 100, `meta.direction: "desc"`; supports `?after=<messageId>` (or ascending cursor) for reconnect resync returning messages after the anchor ascending (`meta.direction: "asc"`). Both `after` and `cursor` together, or an unknown anchor, → 400 `VALIDATION_ERROR`. Non-participant → 404. |
+| POST | `/conversations/:id/messages` | participant | **Phase 4 body-only:** `{ body: string }` (1..4000 chars after trim; whitespace-only → 400) → persists, updates `last_message_at`, notifies counterpart (`message_new`, preference-gated), emits realtime `message:new` + `notification:new`. 201 message `{ id, conversation_id, sender_id, body, attachment_path: null, read_at, created_at, is_read }`. Attachments (multipart to `chat-attachments`) are deferred. |
+| POST | `/conversations/:id/read` | participant | Marks counterpart messages in the conversation as read (optionally up to `message_id`; unknown anchor → 400 `VALIDATION_ERROR`); emits `message:read` after commit. Returns `{ unread_count }` = caller's remaining unread messages (not necessarily 0 after a partial read). 200. |
+
+Conversation list/message reads are participant-scoped (non-participant 404). Each message does not write an audit log; only `conversation.created` is audited.
 
 Socket.IO (namespace `/chat`): handshake `auth.token`; client emits `conversation:join { conversationId }` (server verifies participation, joins `conversation:{id}` or acks error), `typing:start|stop { conversationId }` relayed to the room. Server events: `message:new`, `message:read`, `typing:start`, `typing:stop`.
 
@@ -197,6 +201,8 @@ Socket.IO (namespace `/chat`): handshake `auth.token`; client emits `conversatio
 | GET | `/users/:id/reviews` | auth | Reviews received by a user (rental history reputation). |
 
 ## 13. Notifications
+
+**Phase 4 status:** only persistence is implemented — `NotificationsService.create(input, tx)` runs inside the caller's transaction, checks `notification_preferences.prefs[type].in_app` (default true; suppressed rows are skipped), and inserts the `notifications` row. The REST endpoints, device tokens, Socket.IO `/notifications` gateway and FCM push dispatch below land in Phase 6.
 
 | Method | Path | Auth | Notes |
 |---|---|---|---|
@@ -261,6 +267,8 @@ Every admin mutation runs in a transaction with its `audit_logs` insert. Admin r
 | `notification:new` | `/notifications` → `user:{id}` | `{ notification: Notification }` |
 
 All events are emitted **after** the DB commit. Clients treat events as hints: canonical state comes from REST; reconnect flow = re-auth → rejoin rooms → REST resync (`after`/`updated_at` cursors).
+
+**Phase 4 status:** `RealtimeService` publishes all of the above events to the Redis channel `rentok:realtime:events` as JSON `{ namespace: "chat"|"applications"|"notifications", event, rooms: string[], payload, emitted_at }` (fire-and-forget; publish failures are logged and never fail the request; skipped during OpenAPI export). The Socket.IO gateways that subscribe and fan out to rooms land in Phase 6. Payload key differences at hook level: `visit:updated` carries `{ visit }`, `application:created` `{ application }`, `application:updated` `{ application, tenancy_id? }`, `tenancy:updated` `{ tenancy }`, `message:new` `{ message, conversation_id }`, `message:read` `{ conversation_id, reader_id, up_to_message_id, read_at }`, `notification:new` `{ notification }`.
 
 ## 18. OpenAPI & client generation workflow
 
