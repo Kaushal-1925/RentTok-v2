@@ -36,7 +36,7 @@
 
 - **Phase 6:** Socket.IO gateways (`/chat`, `/applications`, `/notifications`) with JWT handshake + Redis adapter + server-side room authorization; notification REST endpoints, preferences, device tokens; FCM/log push worker (`push` queue).
 - **Phase 7:** Rent-record endpoints (bookkeeping only), reviews, reports, admin users management, verification queue + private document upload, admin reports queue, audit-log viewer, stats, admin `disputed` tenancy transitions, maintenance jobs.
-- **Phase 8:** Full Flutter application (currently only a directory skeleton; Flutter SDK is not available in this WSL distro) and generated Dart API client (`packages/api-client`).
+- **Phase 8:** Full Flutter application targeting **Android, iOS and Web** (currently only a directory skeleton; Flutter SDK is not available in this WSL distro) and generated Dart API client (`packages/api-client`). Platform setup requirements: Android Studio/Android SDK, Xcode on macOS for iOS, Chrome/static hosting for Flutter web.
 - **Phase 9:** Security audit, rate-limit verification, 10k-listing performance benchmark, Sentry wiring, backup/restore test, release configuration.
 - **Local-only gaps:** Docker/Supabase CLI stack artifacts are authored but unverified here (no Docker/sudo); FCM, SMS OTP, Sentry and hosted Supabase cannot be exercised locally.
 

@@ -100,9 +100,8 @@ Any authenticated user can report a listing or user (reason + description). Admi
 
 - No payment processing, escrow, payouts, auto-debit or bank verification.
 - No nightly/short-stay booking.
-- No Next.js/web frontend; Flutter is the only client.
+- No separate Next.js/web frontend; Flutter is the only client and targets **Android, iOS and Web** (plus optional desktop builds) from the same codebase.
 - No independent legal validity of agreements on-platform; uploaded documents are records between parties.
-- No iOS requirement at launch (code kept compatible).
 - No lifestyle/discrimination-prone filters beyond lawful tenant-type fields.
 - No in-app calls/voice; text chat only.
 

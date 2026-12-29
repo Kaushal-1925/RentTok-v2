@@ -131,9 +131,10 @@ Phase-wise, stepwise status of the Rentok build. Update this file after every wo
 
 ## Phase 8 — Flutter application completion — pending (toolchain constraint)
 
-**Exit criteria:** unit + widget tests for reducers/providers/key widgets; responsive layout tests at 360×800, 800×1280, 1440×900; navigation tests; API integration tests where Flutter tooling available. Device builds (APK/desktop) require absent toolchains — report honestly, do not claim artifacts.
+**Required targets:** Android, iOS and Web (Flutter web as the website), plus optional desktop. **Exit criteria:** unit + widget tests for reducers/providers/key widgets; responsive layout tests at 360×800, 800×1280, 1440×900; navigation tests; API integration tests where Flutter tooling available; platform build/run instructions verified where toolchains exist. Device/store artifacts require external toolchains/accounts (Android Studio/SDK, Xcode + Apple Developer, web hosting) — report honestly, do not claim artifacts.
 
-- [ ] Obtain/approve Flutter toolchain (Windows-side Flutter SDK via WSL interop, or another Flutter-capable machine); run `flutter create` in `apps/mobile`
+- [ ] Obtain/approve Flutter toolchain (Windows-side Flutter SDK via WSL interop, or another Flutter-capable machine); run `flutter create --platforms=android,ios,web,linux,windows,macos` in `apps/mobile`
+- [ ] Configure platform compatibility: per-platform `--dart-define` API_URL/WS_URL, CORS/WebSocket origins, HTTPS-only web storage, Android/iOS/web push registration, file upload/web download behavior, deep links (app links/universal links/web SPA rewrite)
 - [ ] Generate Dart client `packages/api-client` from `packages/api-contracts/openapi.json` (openapi-generator-cli dart-dio; build_runner) and wire repositories
 - [ ] Design system implementation (Material 3 tokens/theme/components) + component tests
 - [ ] Router/shells: compact/medium/expanded, tenant/landlord mode switch, deep links, auth redirect
@@ -146,7 +147,8 @@ Phase-wise, stepwise status of the Rentok build. Update this file after every wo
 - [ ] Tenant dashboard; landlord dashboard, property wizard, property/units/photos management; admin area (users, verifications, listings, reports, audit logs, stats, tenancies)
 - [ ] Profile/settings; offline/error/empty states; accessibility pass
 - [ ] Unit + widget tests, responsive layout tests (360×800, 800×1280, 1440×900), navigation tests, API integration tests where possible
-- [ ] Report platform build gaps honestly (no APK/desktop artifacts without JDK/Android SDK/Visual Studio/C++ toolchain)
+- [ ] Web release build + hosting instructions (Firebase Hosting/Vercel/Netlify/Cloudflare Pages, SPA rewrite, HTTPS, CORS); Android/iOS build & signing instructions (setup belongs to the user at the end)
+- [ ] Report platform build gaps honestly (no APK/AAB/IPA/web artifacts without JDK/Android SDK/Xcode/Flutter toolchain)
 
 ## Phase 9 — Hardening & release — pending
 

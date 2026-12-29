@@ -184,7 +184,7 @@ Uploads go through NestJS multipart endpoints: mime sniffing (magic bytes), allo
 - **Core:** `core/config` (env: API base URL, WS URL, storage base), `core/network` (Dio interceptors: auth header, 401 refresh with single-flight, correlation ID, error mapping to typed `AppFailure`), `core/storage` (secure session store), `core/router` (GoRouter with auth redirect, role-aware shells, deep links from notifications), `core/design` (tokens, theme, component library), `core/realtime` (socket manager with backoff/resync).
 - **State:** Riverpod 2/3 with `autoDispose`, family providers for entity fetches; pagination notifier for cursor lists.
 - **Offline behavior:** read-only cached models for current session where reasonable; mutations always online with explicit error states. No fake success.
-- **Platforms:** Android phone/tablet primary; desktop builds share the same code with adaptive navigation; Linux/Windows/macOS build configs present. `flutter_secure_storage` on desktop uses platform keyring (document per-OS requirement in runbook).
+- **Platforms:** Required targets are **Android (phone/tablet), iOS (iPhone/iPad) and Web** (Flutter web, hosted as the website); optional desktop builds share the same code with adaptive navigation. Flutter web uses HTTPS-only secure storage, browser-safe file uploads, and CORS/WebSocket origins configured on the API. Android/iOS use platform secure storage/keychain; desktop builds use the platform keyring (document per-OS requirement in runbook).
 - **Responsive:** breakpoints compact < 600 dp, medium 600–839 dp, expanded ≥ 840 dp. See design doc.
 
 ## 13. Architecture decision records (summary)

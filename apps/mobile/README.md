@@ -15,7 +15,7 @@ build artifacts cannot be produced on this machine (no JDK/Android SDK/Visual St
 flutter --version                       # confirm 3.50.x stable
 cd apps/mobile
 flutter create --org com.rentok --project-name rentok_mobile \
-  --platforms=android,ios,linux,windows,macos .
+  --platforms=android,ios,web,linux,windows,macos .
 flutter pub get
 flutter analyze
 flutter test
