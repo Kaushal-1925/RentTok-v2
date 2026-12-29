@@ -347,8 +347,8 @@ erDiagram
   Guarantees no overlapping pending or active tenancies on the same unit, including open-ended ones (`end_date IS NULL` → infinity). Conflicts surface as `23P01 exclusion_violation` (Prisma raises `PrismaClientUnknownRequestError` with `23P01` / `tenancies_unit_no_overlap` in the message; the service also handles Prisma known error codes P2002/P2004/P2010 for unique conflicts) → mapped to `409 TENANCY_CONFLICT` by `isTenancyConflictError`.
 - Indexes: `(tenant_id, tenancy_status)`, `(landlord_id, tenancy_status)`, `(unit_id)` (GIST constraint creates its own), `(listing_id)`.
 - `terms` jsonb snapshot: `{ notice_period_days, utilities: { electricity, water, internet }, house_rules, maintenance_included, ... }` — agreed values, versioned by updating before activation and recorded in `audit_logs`.
-- CHECK `end_date IS NULL OR end_date > start_date`; `monthly_rent_paise >= 0`, `security_deposit_paise >= 0`.
-- Activation rule enforced in service: `tenancy_status='active'` only if both `tenant_confirmed_at` and `landlord_confirmed_at` are set; any terms change clears both before update.
+- CHECK `tenancies_end_date_check` (migration `20261229020000_phase5_tenancy_completion`: `end_date IS NULL OR end_date > start_date OR tenancy_status = 'completed'`; pending/active tenancies must still end strictly after their start date, while a completed tenancy may record an earlier actual end date); `monthly_rent_paise >= 0`, `security_deposit_paise >= 0`.
+- Activation rule enforced in service: `tenancy_status='active'` only if both `tenant_confirmed_at` and `landlord_confirmed_at` are set; any terms change clears both before update. Phase 5 actions write `audit_logs` (`tenancy.updated|terms_confirmed|agreement_uploaded|activated|terminated|completed|expired`).
 
 ### rent_records
 - FKs: `tenancy_id → tenancies`, `reported_by → users`, `acknowledged_by → users` nullable, `replaces_record_id → rent_records` nullable.
@@ -385,6 +385,7 @@ supabase/migrations/0001_rls.sql               # ENABLE ROW LEVEL SECURITY + pol
 supabase/migrations/0002_storage.sql           # Supabase Storage buckets + policies (hosted/Supabase envs only)
 apps/api/prisma/migrations/20261229000000_listing_moderation_counters/migration.sql  # view_count, requires_review
 apps/api/prisma/migrations/20261229010000_phase4_visit_notes/migration.sql  # property_visits.response_note, cancellation_reason, partial unique open-slot index
+apps/api/prisma/migrations/20261229020000_phase5_tenancy_completion/migration.sql  # tenancies_end_date_check relaxed for completed early endings
 ```
 
 - `prisma migrate deploy` applies Prisma migrations; `0000_extensions.sql` and `0001_rls.sql` are applied by `infra/scripts` (native stack, via psql; `0002_storage.sql` is skipped there) or `supabase db push` (Docker/Supabase stack).

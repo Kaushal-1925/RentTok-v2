@@ -85,6 +85,15 @@ describe('Database schema, constraints and triggers (integration)', () => {
     `;
     expect(constraints).toHaveLength(1);
 
+    const endDateCheck = await prisma.$queryRaw<{ def: string }[]>`
+      SELECT pg_get_constraintdef(oid) AS def
+      FROM pg_constraint
+      WHERE conname = 'tenancies_end_date_check'
+    `;
+    expect(endDateCheck).toHaveLength(1);
+    expect(endDateCheck[0]?.def).toContain('tenancy_status');
+    expect(endDateCheck[0]?.def).toContain('completed');
+
     const indexes = await prisma.$queryRaw<{ indexname: string }[]>`
       SELECT indexname FROM pg_indexes WHERE schemaname = 'public'
     `;

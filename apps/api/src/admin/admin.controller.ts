@@ -19,13 +19,18 @@ import { CurrentUser, type AuthenticatedUser } from '../common/auth';
 import { Paginated, RequestId } from '../common/http';
 import { OwnerListingDto } from '../listings/dto/listing-responses.dto';
 import { ListingsService } from '../listings/listings.service';
+import { AdminTenanciesQueryDto, TenancyDto } from '../tenancies/dto/tenancies.dto';
+import { TenanciesService } from '../tenancies/tenancies.service';
 import { AdminListingsQueryDto, AdminReasonDto } from './dto/admin-requests.dto';
 
 @ApiTags('admin')
 @ApiBearerAuth('supabase-jwt')
 @Controller('admin')
 export class AdminController {
-  constructor(private readonly listings: ListingsService) {}
+  constructor(
+    private readonly listings: ListingsService,
+    private readonly tenancies: TenanciesService,
+  ) {}
 
   @Get('listings')
   @ApiOperation({ summary: 'Moderation queue (defaults to pending_review), newest first' })
@@ -39,6 +44,20 @@ export class AdminController {
     @Query() query: AdminListingsQueryDto,
   ): Promise<Paginated<OwnerListingDto>> {
     return this.listings.adminList(user, query);
+  }
+
+  @Get('tenancies')
+  @ApiOperation({ summary: 'List all tenancies across the platform (newest first)' })
+  @ApiOkResponse({
+    type: TenancyDto,
+    isArray: true,
+    description: 'Cursor-paginated tenancy DTOs inside { data, meta }',
+  })
+  listTenancies(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query() query: AdminTenanciesQueryDto,
+  ): Promise<Paginated<TenancyDto>> {
+    return this.tenancies.adminList(user, query);
   }
 
   @Post('listings/:id/approve')

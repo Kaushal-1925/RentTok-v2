@@ -24,6 +24,7 @@ import { PrismaModule } from './prisma/prisma.module';
 import { ProfilesModule } from './profiles/profiles.module';
 import { SearchModule } from './search/search.module';
 import { StorageModule } from './storage';
+import { TenanciesModule } from './tenancies/tenancies.module';
 import { UsersModule } from './users/users.module';
 import { VisitsModule } from './visits/visits.module';
 
@@ -109,6 +110,7 @@ function buildThrottlerOptions(config: AppConfigService): ThrottlerModuleOptions
     FavoritesModule,
     VisitsModule,
     ApplicationsModule,
+    TenanciesModule,
     ConversationsModule,
     JobsModule,
     AdminModule,

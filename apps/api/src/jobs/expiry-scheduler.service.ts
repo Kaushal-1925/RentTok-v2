@@ -1,16 +1,19 @@
 import { type OnModuleDestroy, type OnModuleInit, Injectable, Logger } from '@nestjs/common';
 import { Queue, Worker } from 'bullmq';
 import { AppConfigService } from '../common/config/app-config.service';
+import { TenanciesService } from '../tenancies/tenancies.service';
 import { ApplicationsExpiryService } from './applications-expiry.service';
 import { redisConnectionFromUrl } from './redis-connection';
 
 export const EXPIRY_QUEUE_NAME = 'expiry';
 export const EXPIRE_APPLICATIONS_JOB = 'expire-applications';
 export const EXPIRE_APPLICATIONS_INTERVAL_MS = 10 * 60 * 1000;
+export const EXPIRE_TENANCIES_JOB = 'expire-tenancies';
+export const EXPIRE_TENANCIES_INTERVAL_MS = 10 * 60 * 1000;
 
 /**
- * Schedules the repeatable expiry job on BullMQ and processes it in-process.
- * Disabled in tests (the service is exercised directly) and during OpenAPI export (no infrastructure).
+ * Schedules the repeatable expiry jobs on BullMQ and processes them in-process.
+ * Disabled in tests (the services are exercised directly) and during OpenAPI export (no infrastructure).
  */
 @Injectable()
 export class ExpirySchedulerService implements OnModuleInit, OnModuleDestroy {
@@ -21,6 +24,7 @@ export class ExpirySchedulerService implements OnModuleInit, OnModuleDestroy {
   constructor(
     private readonly config: AppConfigService,
     private readonly expiry: ApplicationsExpiryService,
+    private readonly tenancies: TenanciesService,
   ) {}
 
   onModuleInit(): void {
@@ -33,11 +37,13 @@ export class ExpirySchedulerService implements OnModuleInit, OnModuleDestroy {
       this.worker = new Worker(
         EXPIRY_QUEUE_NAME,
         async (job): Promise<{ expired: number }> => {
-          if (job.name !== EXPIRE_APPLICATIONS_JOB) {
-            return { expired: 0 };
+          if (job.name === EXPIRE_APPLICATIONS_JOB) {
+            return { expired: await this.expiry.expireOverdueApplications() };
           }
-          const expired = await this.expiry.expireOverdueApplications();
-          return { expired };
+          if (job.name === EXPIRE_TENANCIES_JOB) {
+            return { expired: await this.tenancies.expireUnconfirmedTenancies() };
+          }
+          return { expired: 0 };
         },
         { connection },
       );
@@ -47,20 +53,24 @@ export class ExpirySchedulerService implements OnModuleInit, OnModuleDestroy {
       this.worker.on('error', (error) => {
         this.logger.warn(`Expiry worker error: ${error.message}`);
       });
-      void this.queue
-        .upsertJobScheduler(
-          'expiry:applications',
-          { every: EXPIRE_APPLICATIONS_INTERVAL_MS },
-          { name: EXPIRE_APPLICATIONS_JOB },
-        )
-        .then(() => {
-          this.logger.log(`Expiry job scheduled every ${EXPIRE_APPLICATIONS_INTERVAL_MS}ms`);
-        })
-        .catch((error: unknown) => {
-          this.logger.warn(
-            `Could not schedule expiry job: ${error instanceof Error ? error.message : String(error)}`,
-          );
-        });
+      const schedules: { id: string; job: string; every: number }[] = [
+        { id: 'expiry:applications', job: EXPIRE_APPLICATIONS_JOB, every: EXPIRE_APPLICATIONS_INTERVAL_MS },
+        { id: 'expiry:tenancies', job: EXPIRE_TENANCIES_JOB, every: EXPIRE_TENANCIES_INTERVAL_MS },
+      ];
+      for (const schedule of schedules) {
+        void this.queue
+          .upsertJobScheduler(schedule.id, { every: schedule.every }, { name: schedule.job })
+          .then(() => {
+            this.logger.log(`Expiry job "${schedule.job}" scheduled every ${schedule.every}ms`);
+          })
+          .catch((error: unknown) => {
+            this.logger.warn(
+              `Could not schedule expiry job "${schedule.job}": ${
+                error instanceof Error ? error.message : String(error)
+              }`,
+            );
+          });
+      }
     } catch (error) {
       this.logger.warn(
         `Expiry scheduler disabled: ${error instanceof Error ? error.message : String(error)}`,

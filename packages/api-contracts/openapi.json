@@ -1944,6 +1944,323 @@
         ]
       }
     },
+    "/api/v1/tenancies": {
+      "get": {
+        "operationId": "TenanciesController_list",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "Opaque cursor returned as `meta.next_cursor`",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "role",
+            "required": false,
+            "in": "query",
+            "description": "Filter by caller role in the tenancy",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "tenant",
+                "landlord"
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pending_agreement",
+                "active",
+                "completed",
+                "terminated",
+                "disputed"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cursor-paginated tenancies inside { data, meta }",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TenancyDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "List the caller's tenancies as tenant or landlord (newest first)",
+        "tags": [
+          "tenancies"
+        ]
+      }
+    },
+    "/api/v1/tenancies/{id}": {
+      "get": {
+        "operationId": "TenanciesController_getOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenancyDetailDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND — unknown tenancy or caller is not a participant/admin"
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Tenancy detail with contacts, exact address, agreement URL and rent record summary",
+        "tags": [
+          "tenancies"
+        ]
+      },
+      "patch": {
+        "operationId": "TenanciesController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateTenancyDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenancyDetailDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND — unknown tenancy or caller is not a participant"
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "pending_agreement: edit terms (any real change resets confirmations). active: extend end_date only.",
+        "tags": [
+          "tenancies"
+        ]
+      }
+    },
+    "/api/v1/tenancies/{id}/confirm-terms": {
+      "post": {
+        "operationId": "TenanciesController_confirmTerms",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "agreement": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "Optional agreement PDF (max 15 MB)"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenancyDetailDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND — unknown tenancy or caller is not a participant"
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Confirm tenancy terms (optionally uploading the agreement PDF). Activates once both parties confirm.",
+        "tags": [
+          "tenancies"
+        ]
+      }
+    },
+    "/api/v1/tenancies/{id}/terminate": {
+      "post": {
+        "operationId": "TenanciesController_terminate",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TerminateTenancyDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenancyDetailDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND — unknown tenancy or caller is not a participant"
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Terminate an active tenancy or cancel a pending one with a reason",
+        "tags": [
+          "tenancies"
+        ]
+      }
+    },
+    "/api/v1/tenancies/{id}/complete": {
+      "post": {
+        "operationId": "TenanciesController_complete",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenancyDetailDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_STATE_TRANSITION — only active tenancies can be completed"
+          },
+          "404": {
+            "description": "NOT_FOUND — unknown tenancy or caller is not a participant"
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Complete an active tenancy (end date becomes LEAST(today, planned end))",
+        "tags": [
+          "tenancies"
+        ]
+      }
+    },
     "/api/v1/conversations": {
       "get": {
         "operationId": "ConversationsController_list",
@@ -2285,6 +2602,72 @@
           }
         ],
         "summary": "Moderation queue (defaults to pending_review), newest first",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/tenancies": {
+      "get": {
+        "operationId": "AdminController_listTenancies",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "Opaque cursor returned as `meta.next_cursor`",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pending_agreement",
+                "active",
+                "completed",
+                "terminated",
+                "disputed"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cursor-paginated tenancy DTOs inside { data, meta }",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TenancyDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "List all tenancies across the platform (newest first)",
         "tags": [
           "admin"
         ]
@@ -5365,6 +5748,509 @@
         "required": [
           "application",
           "tenancy"
+        ]
+      },
+      "TenancyDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "listing_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "listing": {
+            "$ref": "#/components/schemas/ListingSummaryDto"
+          },
+          "unit_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "unit_label": {
+            "type": "string"
+          },
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "landlord_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "application_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "start_date": {
+            "type": "string",
+            "example": "2026-08-01"
+          },
+          "end_date": {
+            "type": "string",
+            "example": "2027-07-31",
+            "nullable": true
+          },
+          "monthly_rent_paise": {
+            "type": "number",
+            "description": "Agreed monthly rent in paise"
+          },
+          "security_deposit_paise": {
+            "type": "number"
+          },
+          "maintenance_charge_paise": {
+            "type": "number"
+          },
+          "maintenance_frequency": {
+            "type": "string",
+            "enum": [
+              "none",
+              "monthly",
+              "quarterly",
+              "semi_annual",
+              "annual",
+              "one_time"
+            ]
+          },
+          "terms": {
+            "type": "object",
+            "nullable": true,
+            "description": "Agreed tenancy terms (house rules, utilities, notice period)"
+          },
+          "agreement_status": {
+            "type": "string",
+            "enum": [
+              "not_uploaded",
+              "uploaded",
+              "signed"
+            ]
+          },
+          "tenancy_status": {
+            "type": "string",
+            "enum": [
+              "pending_agreement",
+              "active",
+              "completed",
+              "terminated",
+              "disputed"
+            ]
+          },
+          "tenant_confirmed_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "landlord_confirmed_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "activated_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "terminated_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "termination_reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "listing_id",
+          "listing",
+          "unit_id",
+          "unit_label",
+          "tenant_id",
+          "landlord_id",
+          "application_id",
+          "start_date",
+          "end_date",
+          "monthly_rent_paise",
+          "security_deposit_paise",
+          "maintenance_charge_paise",
+          "maintenance_frequency",
+          "terms",
+          "agreement_status",
+          "tenancy_status",
+          "tenant_confirmed_at",
+          "landlord_confirmed_at",
+          "activated_at",
+          "terminated_at",
+          "termination_reason",
+          "created_at",
+          "updated_at"
+        ]
+      },
+      "TenancyUnitDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "label": {
+            "type": "string"
+          },
+          "unit_type": {
+            "type": "string",
+            "enum": [
+              "entire_place",
+              "room"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "unit_type"
+        ]
+      },
+      "ContactDto": {
+        "type": "object",
+        "properties": {
+          "phone": {
+            "type": "string",
+            "nullable": true,
+            "description": "E.164 mobile number, revealed to tenancy parties"
+          },
+          "email": {
+            "type": "string",
+            "description": "Revealed to tenancy parties (and admins) only"
+          }
+        },
+        "required": [
+          "phone",
+          "email"
+        ]
+      },
+      "RentRecordStatusCountsDto": {
+        "type": "object",
+        "properties": {
+          "reported": {
+            "type": "number"
+          },
+          "acknowledged": {
+            "type": "number"
+          },
+          "disputed": {
+            "type": "number"
+          },
+          "cancelled": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "reported",
+          "acknowledged",
+          "disputed",
+          "cancelled"
+        ]
+      },
+      "RentRecordSummaryDto": {
+        "type": "object",
+        "properties": {
+          "total_count": {
+            "type": "number"
+          },
+          "total_amount_paise": {
+            "type": "number",
+            "description": "Sum of all reported amounts in paise (including cancelled records)"
+          },
+          "by_status": {
+            "$ref": "#/components/schemas/RentRecordStatusCountsDto"
+          }
+        },
+        "required": [
+          "total_count",
+          "total_amount_paise",
+          "by_status"
+        ]
+      },
+      "TenancyDetailDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "listing_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "listing": {
+            "$ref": "#/components/schemas/ListingSummaryDto"
+          },
+          "unit_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "unit_label": {
+            "type": "string"
+          },
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "landlord_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "application_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "start_date": {
+            "type": "string",
+            "example": "2026-08-01"
+          },
+          "end_date": {
+            "type": "string",
+            "example": "2027-07-31",
+            "nullable": true
+          },
+          "monthly_rent_paise": {
+            "type": "number",
+            "description": "Agreed monthly rent in paise"
+          },
+          "security_deposit_paise": {
+            "type": "number"
+          },
+          "maintenance_charge_paise": {
+            "type": "number"
+          },
+          "maintenance_frequency": {
+            "type": "string",
+            "enum": [
+              "none",
+              "monthly",
+              "quarterly",
+              "semi_annual",
+              "annual",
+              "one_time"
+            ]
+          },
+          "terms": {
+            "type": "object",
+            "nullable": true,
+            "description": "Agreed tenancy terms (house rules, utilities, notice period)"
+          },
+          "agreement_status": {
+            "type": "string",
+            "enum": [
+              "not_uploaded",
+              "uploaded",
+              "signed"
+            ]
+          },
+          "tenancy_status": {
+            "type": "string",
+            "enum": [
+              "pending_agreement",
+              "active",
+              "completed",
+              "terminated",
+              "disputed"
+            ]
+          },
+          "tenant_confirmed_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "landlord_confirmed_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "activated_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "terminated_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "termination_reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "exact_address": {
+            "description": "Exact address (tenancy participants and admins only)",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ExactAddressDto"
+              }
+            ]
+          },
+          "unit": {
+            "$ref": "#/components/schemas/TenancyUnitDto"
+          },
+          "tenant": {
+            "$ref": "#/components/schemas/UserCardDto"
+          },
+          "landlord": {
+            "$ref": "#/components/schemas/UserCardDto"
+          },
+          "counterpart": {
+            "nullable": true,
+            "description": "The other participant relative to the caller (null for an admin who is not a party)",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/UserCardDto"
+              }
+            ]
+          },
+          "tenant_contact": {
+            "$ref": "#/components/schemas/ContactDto"
+          },
+          "landlord_contact": {
+            "$ref": "#/components/schemas/ContactDto"
+          },
+          "counterpart_contact": {
+            "nullable": true,
+            "description": "Counterpart contact relative to the caller (null for an admin who is not a party)",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ContactDto"
+              }
+            ]
+          },
+          "agreement_document_url": {
+            "type": "string",
+            "nullable": true,
+            "description": "Short-lived signed URL for the uploaded agreement PDF (participants/admins only)"
+          },
+          "rent_record_summary": {
+            "$ref": "#/components/schemas/RentRecordSummaryDto"
+          }
+        },
+        "required": [
+          "id",
+          "listing_id",
+          "listing",
+          "unit_id",
+          "unit_label",
+          "tenant_id",
+          "landlord_id",
+          "application_id",
+          "start_date",
+          "end_date",
+          "monthly_rent_paise",
+          "security_deposit_paise",
+          "maintenance_charge_paise",
+          "maintenance_frequency",
+          "terms",
+          "agreement_status",
+          "tenancy_status",
+          "tenant_confirmed_at",
+          "landlord_confirmed_at",
+          "activated_at",
+          "terminated_at",
+          "termination_reason",
+          "created_at",
+          "updated_at",
+          "exact_address",
+          "unit",
+          "tenant",
+          "landlord",
+          "counterpart",
+          "tenant_contact",
+          "landlord_contact",
+          "counterpart_contact",
+          "agreement_document_url",
+          "rent_record_summary"
+        ]
+      },
+      "UpdateTenancyDto": {
+        "type": "object",
+        "properties": {
+          "start_date": {
+            "type": "string",
+            "example": "2026-08-01",
+            "description": "pending_agreement only (YYYY-MM-DD). Clears both confirmations when changed."
+          },
+          "end_date": {
+            "type": "string",
+            "nullable": true,
+            "example": "2027-07-31",
+            "description": "pending_agreement: any date after start_date, or null for open-ended. active: extension only (must be later than the current end_date)."
+          },
+          "monthly_rent_paise": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000000000000,
+            "description": "Monthly rent in paise (pending_agreement only)"
+          },
+          "security_deposit_paise": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000000000000,
+            "description": "pending_agreement only"
+          },
+          "maintenance_charge_paise": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000000000000,
+            "description": "pending_agreement only"
+          },
+          "maintenance_frequency": {
+            "type": "string",
+            "enum": [
+              "none",
+              "monthly",
+              "quarterly",
+              "semi_annual",
+              "annual",
+              "one_time"
+            ],
+            "description": "pending_agreement only"
+          },
+          "terms": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "pending_agreement only. Replaces the stored terms object (e.g. house_rules, utilities_included, notice_period_days). Max 10 KB."
+          }
+        }
+      },
+      "TerminateTenancyDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 500,
+            "description": "Recorded on the tenancy and in the audit log"
+          }
+        },
+        "required": [
+          "reason"
         ]
       },
       "ConversationLastMessageDto": {

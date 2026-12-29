@@ -6,12 +6,17 @@ import { PrismaService } from '../src/prisma/prisma.service';
 interface Fixtures {
   tenantAuthId: string;
   landlordAuthId: string;
+  outsiderAuthId: string;
   tenantId: string;
   landlordId: string;
+  outsiderId: string;
   listingId: string;
   pausedListingId: string;
   activeUnitId: string;
   activePhotoId: string;
+  applicationId: string;
+  tenancyId: string;
+  rentRecordId: string;
 }
 
 function listingData(
@@ -119,22 +124,75 @@ describe('Row-level security policies (integration)', () => {
     });
     await prisma.favorite.create({ data: { userId: tenant.id, listingId: listing.id } });
 
+    const outsider = await prisma.user.create({
+      data: {
+        authUserId: randomUUID(),
+        email: `rls-outsider-${suffix}@rentok.local`,
+        role: 'tenant',
+        profile: { create: { fullName: 'RLS Visitor' } },
+      },
+    });
+    const application = await prisma.rentalApplication.create({
+      data: {
+        listingId: listing.id,
+        unitId: activeUnit.id,
+        tenantId: tenant.id,
+        landlordId: landlord.id,
+        proposedMoveInDate: new Date('2026-02-01'),
+        proposedDurationMonths: 11,
+        proposedRentPaise: 2_500_000n,
+        applicationStatus: 'accepted',
+      },
+    });
+    const tenancy = await prisma.tenancy.create({
+      data: {
+        listingId: listing.id,
+        unitId: activeUnit.id,
+        tenantId: tenant.id,
+        landlordId: landlord.id,
+        applicationId: application.id,
+        startDate: new Date('2026-02-01'),
+        endDate: new Date('2027-01-01'),
+        monthlyRentPaise: 2_500_000n,
+        tenancyStatus: 'active',
+      },
+    });
+    const rentRecord = await prisma.rentRecord.create({
+      data: {
+        tenancyId: tenancy.id,
+        amountPaise: 2_500_000n,
+        rentalPeriodStart: new Date('2026-02-01'),
+        rentalPeriodEnd: new Date('2026-03-01'),
+        paymentDate: new Date('2026-02-03'),
+        paymentMethod: 'upi',
+        reportedBy: tenant.id,
+      },
+    });
+
     fx = {
       tenantAuthId: tenant.authUserId,
       landlordAuthId: landlord.authUserId,
+      outsiderAuthId: outsider.authUserId,
       tenantId: tenant.id,
       landlordId: landlord.id,
+      outsiderId: outsider.id,
       listingId: listing.id,
       pausedListingId: pausedListing.id,
       activeUnitId: activeUnit.id,
       activePhotoId: activePhoto.id,
+      applicationId: application.id,
+      tenancyId: tenancy.id,
+      rentRecordId: rentRecord.id,
     };
   });
 
   afterAll(async () => {
     await prisma.favorite.deleteMany({ where: { listingId: fx.listingId } });
+    await prisma.rentRecord.deleteMany({ where: { id: fx.rentRecordId } });
+    await prisma.tenancy.deleteMany({ where: { id: fx.tenancyId } });
+    await prisma.rentalApplication.deleteMany({ where: { id: fx.applicationId } });
     await prisma.listing.deleteMany({ where: { id: { in: [fx.listingId, fx.pausedListingId] } } });
-    await prisma.user.deleteMany({ where: { id: { in: [fx.tenantId, fx.landlordId] } } });
+    await prisma.user.deleteMany({ where: { id: { in: [fx.tenantId, fx.landlordId, fx.outsiderId] } } });
     await prisma.$disconnect();
   });
 
@@ -231,9 +289,40 @@ describe('Row-level security policies (integration)', () => {
     const profiles = await asRole(prisma, 'authenticated', { sub: fx.tenantAuthId }, (tx) =>
       tx.$queryRaw<Record<string, unknown>[]>`SELECT * FROM public_profiles ORDER BY full_name`,
     );
-    expect(profiles.map((row) => row.full_name)).toEqual(['RLS Landlord', 'RLS Tenant']);
+    expect(profiles.map((row) => row.full_name)).toEqual(['RLS Landlord', 'RLS Tenant', 'RLS Visitor']);
     expect(profiles[0]?.email).toBeUndefined();
     expect(profiles[0]?.phone).toBeUndefined();
+  });
+
+  it('scopes tenancies and rent records to the tenant and landlord participants', async () => {
+    const idsFor = async (sub: string, table: 'tenancies' | 'rent_records'): Promise<string[]> => {
+      const rows = await asRole(prisma, 'authenticated', { sub }, (tx) =>
+        table === 'tenancies'
+          ? tx.$queryRaw<{ id: string }[]>`SELECT id FROM tenancies`
+          : tx.$queryRaw<{ id: string }[]>`SELECT id FROM rent_records`,
+      );
+      return rows.map((row) => row.id);
+    };
+
+    expect(await idsFor(fx.tenantAuthId, 'tenancies')).toEqual([fx.tenancyId]);
+    expect(await idsFor(fx.landlordAuthId, 'tenancies')).toEqual([fx.tenancyId]);
+    expect(await idsFor(fx.outsiderAuthId, 'tenancies')).toEqual([]);
+
+    expect(await idsFor(fx.tenantAuthId, 'rent_records')).toEqual([fx.rentRecordId]);
+    expect(await idsFor(fx.landlordAuthId, 'rent_records')).toEqual([fx.rentRecordId]);
+    expect(await idsFor(fx.outsiderAuthId, 'rent_records')).toEqual([]);
+
+    await expect(
+      asRole(prisma, 'authenticated', { sub: fx.tenantAuthId }, (tx) =>
+        tx.$executeRaw`UPDATE tenancies SET tenancy_status = 'terminated' WHERE id = ${fx.tenancyId}::uuid`,
+      ),
+    ).rejects.toThrow(/permission denied/i);
+    await expect(
+      asRole(prisma, 'anon', {}, (tx) => tx.$queryRaw`SELECT id FROM tenancies`),
+    ).rejects.toThrow(/permission denied/i);
+    await expect(
+      asRole(prisma, 'anon', {}, (tx) => tx.$queryRaw`SELECT id FROM rent_records`),
+    ).rejects.toThrow(/permission denied/i);
   });
 
   it('blocks direct reads of audit logs and direct writes from authenticated clients', async () => {
