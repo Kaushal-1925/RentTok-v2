@@ -139,7 +139,7 @@ jobs:
                 )::uuid
               $$;
               GRANT EXECUTE ON FUNCTION auth.uid() TO authenticated, anon;
-            SQL
+          SQL
           done
 
       - name: Apply database pipeline (extensions -> Prisma migrations -> RLS) to both databases
