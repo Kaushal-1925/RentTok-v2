@@ -154,8 +154,44 @@ jobs:
               -f supabase/migrations/0001_rls.sql
           done
 
-      # GoTrue is not provisioned in this workflow yet, so test/gotrue.int-spec.ts self-skips
-      # when the auth server is unreachable (it runs fully on local dev machines via `pnpm infra:up`).
+      - name: Provision GoTrue auth service
+        run: |
+          cat > /tmp/gotrue.env <<ENV
+          GOTRUE_API_HOST=0.0.0.0
+          GOTRUE_API_PORT=9999
+          PORT=9999
+          API_EXTERNAL_URL=http://127.0.0.1:9999
+          GOTRUE_DB_DRIVER=postgres
+          GOTRUE_DB_DATABASE_URL=postgres://postgres:postgres@127.0.0.1:54322/rentok?sslmode=disable&search_path=auth
+          GOTRUE_SITE_URL=http://localhost:3000
+          GOTRUE_JWT_SECRET=${SUPABASE_JWT_SECRET}
+          GOTRUE_JWT_EXP=3600
+          GOTRUE_JWT_AUD=authenticated
+          GOTRUE_JWT_DEFAULT_GROUP_NAME=authenticated
+          GOTRUE_JWT_ADMIN_ROLES=service_role
+          GOTRUE_EXTERNAL_EMAIL_ENABLED=true
+          GOTRUE_MAILER_AUTOCONFIRM=true
+          GOTRUE_EXTERNAL_PHONE_ENABLED=true
+          GOTRUE_SMS_AUTOCONFIRM=true
+          GOTRUE_DISABLE_SIGNUP=false
+          GOTRUE_PASSWORD_MIN_LENGTH=8
+          GOTRUE_SECURITY_REFRESH_TOKEN_ROTATION_ENABLED=true
+          GOTRUE_LOG_LEVEL=info
+          ENV
+          docker run --rm --network host --env-file /tmp/gotrue.env \
+            supabase/gotrue:v2.200.0 auth migrate
+          docker run -d --name gotrue --network host --env-file /tmp/gotrue.env \
+            supabase/gotrue:v2.200.0 auth serve
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:9999/health >/dev/null; then
+              echo "GoTrue ready on 127.0.0.1:9999"
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs gotrue
+          exit 1
+
       - name: Integration tests
         run: pnpm --filter @rentok/api test:integration
 
