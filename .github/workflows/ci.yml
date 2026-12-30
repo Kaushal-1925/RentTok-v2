@@ -41,6 +41,7 @@ jobs:
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
+          POSTGRES_HOST_AUTH_METHOD: trust
           POSTGRES_DB: rentok
         ports:
           - 54322:5432
@@ -100,7 +101,8 @@ jobs:
             fi
             sleep 2
           done
-          psql "$POSTGRES_ADMIN_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          set +e
+          bootstrap_output=$(psql "$POSTGRES_ADMIN_URL" -v ON_ERROR_STOP=1 <<'SQL' 2>&1
             DO $$
             BEGIN
               IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'rentok_api') THEN
@@ -117,6 +119,14 @@ jobs:
             GRANT authenticated, anon TO rentok_api;
             CREATE DATABASE rentok_test OWNER rentok_api;
           SQL
+          )
+          bootstrap_status=$?
+          set -e
+          if [ "$bootstrap_status" -ne 0 ]; then
+            printf '%s\n' "$bootstrap_output"
+            echo "::error title=Postgres bootstrap failed::$(printf '%s' "$bootstrap_output" | tr '\n' ' ')"
+            exit "$bootstrap_status"
+          fi
           for db in rentok rentok_test; do
             psql "postgresql://postgres:postgres@127.0.0.1:54322/$db" -v ON_ERROR_STOP=1 <<'SQL'
               CREATE SCHEMA IF NOT EXISTS auth;
