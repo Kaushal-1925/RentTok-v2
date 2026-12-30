@@ -127,6 +127,9 @@ export class AdminUserDto {
   @ApiProperty({ format: 'uuid' })
   id: string;
 
+  @ApiProperty({ format: 'uuid', description: 'GoTrue auth user id (admin support only)' })
+  auth_user_id: string;
+
   @ApiProperty()
   email: string;
 

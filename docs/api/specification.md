@@ -238,7 +238,7 @@ Socket.IO namespace `/notifications`: server emits `notification:new` to `user:{
 | GET | `/admin/users/:id` | Detail + recent audit entries. |
 | POST | `/admin/users/:id/suspend` | `{ reason }` (not self, not other admins). Kills sessions (GoTrue admin) + blocks API. |
 | POST | `/admin/users/:id/reactivate` | Clears suspension. |
-| POST | `/admin/users/:id/role` | `{ role: "tenant"\|"landlord"\|"both" }` — never grants/removes `admin` via API; admin role managed by seed/ops. |
+| POST | `/admin/users/:id/role` | `{ role: "tenant"\|"landlord"\|"both" }` — never grants/removes `admin` via API; admin role managed by seed/ops. `PATCH` is supported as an alias. |
 | GET | `/admin/listings` | Filters `status` (default `pending_review`), `city` (case-insensitive exact), `q` (contains over title/description/locality); cursor `(created_at DESC, id DESC)`; full owner view incl. exact address; admin role re-checked from DB. |
 | POST | `/admin/listings/:id/approve` | 200 owner DTO; `pending_review → active` (sets `published_at`, clears `requires_review`/`rejection_reason`). |
 | POST | `/admin/listings/:id/reject` | 200 owner DTO; `{ reason }` 3–500 chars required; `pending_review → rejected` (sets `rejection_reason`, clears `published_at`). |
@@ -248,7 +248,9 @@ Socket.IO namespace `/notifications`: server emits `notification:new` to `user:{
 | GET | `/admin/reports` | Filter `status, reason`; cursor. |
 | PATCH | `/admin/reports/:id` | `{ status: "under_review"\|"resolved"\|"dismissed", resolution_note? }`; may chain suspend/archive actions manually. |
 | GET | `/admin/audit-logs` | Filters `actor_id, resource_type, resource_id, action, from, to`; cursor `(created_at DESC, id DESC)`. |
-| GET | `/admin/tenancies` | Read-only oversight (implemented in Phase 5): filters `status` (all statuses when omitted); cursor `(created_at DESC, id DESC)`, limit default 20/max 50; returns list-shape `TenancyDto` (no exact address/contacts/agreement URL); admin role re-checked from DB (non-admin → 403). |
+| GET | `/admin/tenancies` | Read-only overview (implemented in Phase 5): filters `status` (all statuses when omitted); cursor `(created_at DESC, id DESC)`, limit default 20/max 50; returns list-shape `TenancyDto` (no exact address/contacts/agreement URL); admin role re-checked from DB (non-admin → 403). |
+| POST | `/admin/tenancies/:id/dispute` | `{ reason }` required (3–500 chars); `active`\|`completed` → `disputed`, stores `disputed_at`/`dispute_reason`, notifies both parties, audit `tenancy.disputed`, realtime. Returns `TenancyDetailDto`. |
+| POST | `/admin/tenancies/:id/resolve` | `{ status: "active"\|"completed"\|"terminated", note? }`; only from `disputed`; restoring `active` re-checks unit overlap (409 `TENANCY_CONFLICT`) and listing occupancy; `completed`/`terminated` release the listing; notifies both parties, audit `tenancy.resolved`, realtime. Returns `TenancyDetailDto`. |
 
 Every admin mutation runs in a transaction with its `audit_logs` insert. Admin routes assert `role='admin'` from DB.
 
@@ -256,7 +258,7 @@ Every admin mutation runs in a transaction with its `audit_logs` insert. Admin r
 
 | Method | Path | Auth | Notes |
 |---|---|---|---|
-| POST | `/profiles/me/verification` | auth | Submit verification request `{ document_type: "aadhaar"\|"pan"\|"passport"\|"driving_license", document }` (multipart, private bucket). Sets `verification_status='pending'`. Admin reviews. Only last-4 or masked id number stored. *Deferred to Phase 7 in UI; endpoint contract fixed here.* |
+| POST | `/profiles/me/verification` | auth | Submit/resubmit a verification request as multipart `document_type` (`aadhaar`\|`pan`\|`passport`\|`driving_license`), `document` (PDF/JPG/PNG ≤ 15 MB, stored privately under `verification-documents/{userId}/{uuid}.{ext}`), and optional `document_number` (only the last 4 alphanumeric characters are stored). Sets `verification_status='pending'`, clears prior review metadata, replaces the previous document after commit, and rejects resubmission once `verified` (400). 200 `MyProfileDto`; audit `verification.submitted`. |
 
 ## 17. Realtime event payloads (Socket.IO)
 

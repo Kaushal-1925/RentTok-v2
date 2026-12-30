@@ -41,6 +41,7 @@ function toAdminUserDto(user: AdminUserRecord): AdminUserDto {
   const profile = user.profile;
   return {
     id: user.id,
+    auth_user_id: user.authUserId,
     email: user.email,
     phone: user.phone,
     role: user.role,

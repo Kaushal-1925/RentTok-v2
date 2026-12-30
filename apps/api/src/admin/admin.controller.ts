@@ -112,9 +112,23 @@ export class AdminController {
     return this.admin.reactivateUser(user, id, requestId);
   }
 
-  @Patch('users/:id/role')
+  @Post('users/:id/role')
+  @HttpCode(200)
   @ApiParam({ name: 'id', format: 'uuid' })
   @ApiOperation({ summary: 'Change a tenant/landlord/both role (never admin) and notify the user' })
+  @ApiOkResponse({ type: AdminUserDto })
+  changeUserRole(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() dto: UpdateUserRoleDto,
+    @RequestId() requestId?: string,
+  ): Promise<AdminUserDto> {
+    return this.admin.updateUserRole(user, id, dto, requestId);
+  }
+
+  @Patch('users/:id/role')
+  @ApiParam({ name: 'id', format: 'uuid' })
+  @ApiOperation({ summary: 'Alias of POST /admin/users/:id/role' })
   @ApiOkResponse({ type: AdminUserDto })
   updateUserRole(
     @CurrentUser() user: AuthenticatedUser,
