@@ -110,6 +110,39 @@ describe('Database schema, constraints and triggers (integration)', () => {
     );
   });
 
+  it('has Phase 7 verification metadata, dispute columns and document enum', async () => {
+    const columns = await prisma.$queryRaw<{ table_name: string; column_name: string }[]>`
+      SELECT table_name, column_name
+      FROM information_schema.columns
+      WHERE table_schema = 'public'
+        AND (
+          (table_name = 'profiles' AND column_name IN (
+            'verification_document_type', 'verification_document_last4',
+            'verification_submitted_at', 'verification_reviewed_at', 'verification_review_note'
+          ))
+          OR (table_name = 'tenancies' AND column_name IN ('disputed_at', 'dispute_reason'))
+        )
+    `;
+    expect(columns).toHaveLength(7);
+
+    const enumValues = await prisma.$queryRaw<{ label: string }[]>`
+      SELECT e.enumlabel AS label
+      FROM pg_enum e
+      JOIN pg_type t ON t.oid = e.enumtypid
+      WHERE t.typname = 'verification_document_type'
+      ORDER BY e.enumsortorder
+    `;
+    expect(enumValues.map((row) => row.label)).toEqual(['aadhaar', 'pan', 'passport', 'driving_license']);
+
+    const tenancyStatuses = await prisma.$queryRaw<{ label: string }[]>`
+      SELECT e.enumlabel AS label
+      FROM pg_enum e
+      JOIN pg_type t ON t.oid = e.enumtypid
+      WHERE t.typname = 'tenancy_status'
+    `;
+    expect(tenancyStatuses.map((row) => row.label)).toContain('disputed');
+  });
+
   it('maintains location_geometry and search_vector when a listing is written', async () => {
     const suffix = randomUUID();
     const landlord = await prisma.user.create({
