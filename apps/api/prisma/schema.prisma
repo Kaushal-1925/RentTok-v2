@@ -47,6 +47,15 @@ enum VerificationStatus {
   @@map("verification_status")
 }
 
+enum VerificationDocumentType {
+  aadhaar
+  pan
+  passport
+  driving_license
+
+  @@map("verification_document_type")
+}
+
 enum PropertyType {
   single_room
   shared_room
@@ -232,9 +241,15 @@ model Profile {
   bio                String?            @db.Text
   phoneVerified      Boolean            @default(false) @map("phone_verified")
   emailVerified      Boolean            @default(false) @map("email_verified")
-  verificationStatus VerificationStatus @default(unverified) @map("verification_status")
-  createdAt          DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt          DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+  verificationStatus       VerificationStatus       @default(unverified) @map("verification_status")
+  verificationDocumentType VerificationDocumentType? @map("verification_document_type")
+  verificationDocumentPath String?                  @map("verification_document_path") @db.Text
+  verificationDocumentLast4 String?                 @map("verification_document_last4") @db.VarChar(4)
+  verificationSubmittedAt  DateTime?                 @map("verification_submitted_at") @db.Timestamptz(6)
+  verificationReviewedAt   DateTime?                 @map("verification_reviewed_at") @db.Timestamptz(6)
+  verificationReviewNote   String?                  @map("verification_review_note") @db.Text
+  createdAt                DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -432,6 +447,8 @@ model Tenancy {
   agreementDocumentPath  String?        @map("agreement_document_path") @db.Text
   agreementStatus        AgreementStatus @default(not_uploaded) @map("agreement_status")
   tenancyStatus          TenancyStatus  @default(pending_agreement) @map("tenancy_status")
+  disputedAt             DateTime?      @map("disputed_at") @db.Timestamptz(6)
+  disputeReason          String?        @map("dispute_reason") @db.Text
   tenantConfirmedAt      DateTime?      @map("tenant_confirmed_at") @db.Timestamptz(6)
   landlordConfirmedAt    DateTime?      @map("landlord_confirmed_at") @db.Timestamptz(6)
   activatedAt            DateTime?      @map("activated_at") @db.Timestamptz(6)
