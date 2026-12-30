@@ -12,7 +12,7 @@ import type {
   DeviceTokenDto,
   NotificationDto,
   NotificationsQueryDto,
-  NotificationPreferencesDto,
+  NotificationDeliveryPreferencesDto,
   ReadAllResponseDto,
   RegisterDeviceTokenDto,
   UnreadCountDto,
@@ -235,7 +235,7 @@ export class NotificationsService {
     return { updated: result.count };
   }
 
-  async getPreferences(user: AuthenticatedUser): Promise<NotificationPreferencesDto> {
+  async getPreferences(user: AuthenticatedUser): Promise<NotificationDeliveryPreferencesDto> {
     const row = await this.prisma.notificationPreference.findUnique({
       where: { userId: user.userId },
       select: { prefs: true },
@@ -246,7 +246,7 @@ export class NotificationsService {
   async updatePreferences(
     user: AuthenticatedUser,
     dto: UpdateNotificationPreferencesDto,
-  ): Promise<NotificationPreferencesDto> {
+  ): Promise<NotificationDeliveryPreferencesDto> {
     const patch: Partial<Record<NotificationType, NotificationTypePreferencePatch>> = {};
     for (const [type, raw] of Object.entries(dto.types)) {
       if (!isNotificationType(type)) {

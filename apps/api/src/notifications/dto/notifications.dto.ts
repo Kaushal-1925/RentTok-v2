@@ -72,7 +72,7 @@ export class NotificationPreferenceDto {
   push: boolean;
 }
 
-export class NotificationPreferencesDto {
+export class NotificationDeliveryPreferencesDto {
   @ApiProperty({ type: NotificationPreferenceDto })
   defaults: NotificationTypePreference;
 

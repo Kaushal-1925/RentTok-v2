@@ -27,7 +27,7 @@ import {
   DeviceTokenDto,
   NotificationDto,
   NotificationsQueryDto,
-  NotificationPreferencesDto,
+  NotificationDeliveryPreferencesDto,
   ReadAllResponseDto,
   RegisterDeviceTokenDto,
   UnreadCountDto,
@@ -76,18 +76,18 @@ export class NotificationsController {
 
   @Get('preferences')
   @ApiOperation({ summary: 'Get effective notification delivery preferences' })
-  @ApiOkResponse({ type: NotificationPreferencesDto })
-  getPreferences(@CurrentUser() user: AuthenticatedUser): Promise<NotificationPreferencesDto> {
+  @ApiOkResponse({ type: NotificationDeliveryPreferencesDto })
+  getPreferences(@CurrentUser() user: AuthenticatedUser): Promise<NotificationDeliveryPreferencesDto> {
     return this.notifications.getPreferences(user);
   }
 
   @Patch('preferences')
   @ApiOperation({ summary: 'Partially update per-type notification delivery preferences' })
-  @ApiOkResponse({ type: NotificationPreferencesDto })
+  @ApiOkResponse({ type: NotificationDeliveryPreferencesDto })
   updatePreferences(
     @CurrentUser() user: AuthenticatedUser,
     @Body() dto: UpdateNotificationPreferencesDto,
-  ): Promise<NotificationPreferencesDto> {
+  ): Promise<NotificationDeliveryPreferencesDto> {
     return this.notifications.updatePreferences(user, dto);
   }
 
