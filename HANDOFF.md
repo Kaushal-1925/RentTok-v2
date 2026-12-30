@@ -13,12 +13,12 @@ checklist) and [docs/roadmap.md](docs/roadmap.md) (phase scope + exit criteria).
 |---|---|
 | Repository | `https://github.com/Kaushal-1925/RentTok-v2` |
 | Branch | `main` (tracking `origin/main`) |
-| Latest Phase code commit | `22fb9d6 fix(api): rename notification delivery preferences DTO` |
-| History | `22c6484` Phase 1 → `5cb3494` Phase 2 → `ef0195a` Phase 3 → `549933c` Phase 4 → `680bde5` Phase 5 → Phase 6 (`3202017`, `25a1155`, `c9156f7`, `22fb9d6`) |
-| Current phase | **Phase 6 complete — awaiting approval to start Phase 7** |
+| Latest Phase code commit | `ace90d2 fix(api): align admin role route and document Phase 7 admin contracts` |
+| History | `22c6484` Phase 1 → `5cb3494` Phase 2 → `ef0195a` Phase 3 → `549933c` Phase 4 → `680bde5` Phase 5 → Phase 6 (`3202017`, `25a1155`, `c9156f7`, `22fb9d6`) → Phase 7 (`a3b4bb5`, `82ad563`, `68afcb8`, `d683e6c`, `ace90d2`) |
+| Current phase | **Phase 7 in progress — core modules implemented; integration tests/docs/verification gate pending** |
 | Working environment | WSL2 Ubuntu 26.04 arm64 on Windows 11 ARM64; repo on `/mnt/c/Users/sharm/OneDrive/Desktop/RentTok` (drvfs/OneDrive — slow I/O) |
 | Local infra | Native rootless Postgres 18 + PostGIS 3.6 (`127.0.0.1:54322`), Redis 8 (`127.0.0.1:6379`), GoTrue v2.200.0 (`127.0.0.1:9999`); API on `:3000` |
-| Verification baseline | Typecheck + full lint clean; **24 unit suites / 142 tests**; **10 integration suites / 131 tests**; OpenAPI check up to date; `nest build` + compiled smoke passed (2026-12-30) |
+| Verification baseline | Phase 6 full gate remains last full baseline; Phase 7 core code incremental typecheck passes; Phase 7 integration/unit tests, full lint, OpenAPI and build smoke pending (health integration attempt timed out/unavailable on this run) |
 
 **Working rules from the user:**
 1. Work phase by phase. Each phase ends with a completion report (Implemented / Files / Architecture / Database / Testing / Current status / Known issues / Next phase) and **stops for approval** before the next phase.
@@ -231,18 +231,18 @@ Files: `src/notifications/{notifications.service.ts, notifications.controller.ts
 
 ---
 
-## 8. Next steps — start here when approved for Phase 7
+## 8. Next steps — Phase 7 continuation
 
-1. Wait for explicit user approval; Phase 6 is complete and awaiting approval. Read `PROGRESS.md` §Phase 7 and `docs/roadmap.md` Phase 7 for scope/exit criteria; review `docs/api/specification.md` §9/§12/§14/§15/§16/§17 for contract details.
-2. Implement **rent records** (no payment verification/verified flag): multipart create on active/completed tenancy with optional receipt PDF/JPG/PNG in private `rent-receipts`, amount/period/payment-date validation, list cursor/status filter, detail with signed receipt URL, acknowledge/dispute/correct state machine (reporter-only correction creates replacement with `replaces_record_id`, original cancelled). Emit `rent_record_updated` notifications + realtime hooks + audits via existing `NotificationsService.deliver`/`RealtimeService`/`AuditService`.
-3. Implement **reviews** (eligible completed-tenancy participants only, reviewee derived server-side, duplicate 409, not completed 422; listing/user review lists) and **reports** (`POST /reports`, `GET /reports/me`), enforcing non-self, reason enum and description bounds.
-4. Implement **admin users** (list/detail with DB admin guard, suspend/reactivate/role changes with GoTrue session revocation, self/admin protections, audits), **verification** upload/review with private `verification-documents` + signed URLs, **admin reports queue**, **admin audit-log viewer**, full `GET /admin/stats`, and admin `disputed` tenancy transitions with resolution rules/audits.
-5. Add migrations only if schema/RLS/storage policies need updates (rent_records/verification columns/buckets/RLS); never edit applied migrations. Add integration tests for critical scenarios 6/7/8, review eligibility, admin authorization/audits, signed URL expiry, rent-record state machine, verification flow; update RLS/database assertions as needed.
-6. Follow repo workflow: small atomic commits after each completed unit, push after crucial chunks; regenerate OpenAPI + full verification gate; update docs/PROGRESS/HANDOFF; deliver Phase 7 completion report and stop for approval.
+Implemented and pushed: Phase 7 schema migration (`a3b4bb5`), rent records (`82ad563`), reviews/reports/admin report triage (`68afcb8`), admin users/stats/audit/verification/disputes + maintenance (`d683e6c`), contract alignment (`ace90d2`). Current commit count at last update: 19.
+
+Remaining before Phase 7 completion:
+1. Add Phase 7 integration coverage: rent-record state machine/permissions/disclaimer + receipt storage, review eligibility/duplicates, report targets/admin triage, admin users/suspend GoTrue logout/role protection/stats/audit filters, verification upload/resubmission + signed URL expiry/review, disputed tenancy transitions + conflict/listing release, maintenance `tidyUp` retention boundary; update RLS/database tests for Phase 7 fields.
+2. Run targeted unit/integration suites, full lint, OpenAPI regeneration + `check-openapi.sh`, build + smoke; fix any issues found.
+3. Update `docs/api/specification.md` remaining Phase 7 sections, `docs/roadmap.md`, `docs/database/er-diagram.md` (verification/dispute columns, `verification-documents`/`rent-receipts` policies), `docs/runbook.md`, `docs/architecture/overview.md`, `PROGRESS.md`, `HANDOFF.md`; deliver Phase 7 completion report and stop for approval.
+4. Known new API decisions: optional `document_number` on verification submission stores last 4 only; admin role route accepts `POST` (spec) and `PATCH` alias; admin tenancy dispute allows `active|completed → disputed`; resolving to `active` re-checks overlap and marks listing occupied; maintenance deletes only read notifications older than 90 days.
 
 ## 9. Known issues / deferred items
 
-- **Disputed tenancy transitions** (`active → disputed → active|terminated|completed`) are not implemented (Phase 7 admin tooling).
 - **No e-sign provider:** agreement PDF upload is optional; `agreement_status` uses `not_uploaded | uploaded | signed` where `signed` is set automatically on activation when a document exists.
 - **Overlap pre-check inclusive vs DB `[)` range** — adjacent-day conflicts are conservatively rejected by app pre-check (consistent with Phase 4 accept + docs; deliberate).
 - **FCM cloud delivery not exercised locally:** push unit tests use injectable fetch/now and log-driver fallback; real `FCM_SERVICE_ACCOUNT_JSON` credentials and multi-instance Redis adapter fan-out are unverified in production-like environment.
@@ -253,7 +253,7 @@ Files: `src/notifications/{notifications.service.ts, notifications.controller.ts
 - **Test DB** is reset by `test-integration.sh`; dev DB already has all four Prisma migrations applied (Phase 6 required no migration).
 - **`.env.example` tracked, `.env` ignored** — `SUPABASE_JWT_SECRET`/`STORAGE_SIGNING_SECRET` in `.env.example` are dev-only placeholders; never reuse in production.
 - **OpenAPI/Dart client:** `packages/api-client` does not exist yet; Dart generation is deferred until tooling exists.
-- **No `media` or `maintenance` BullMQ workers** yet (photo processing remains synchronous; media cleanup/maintenance optional per roadmap).
+- **No `media` BullMQ worker** yet (photo processing remains synchronous); `maintenance` queue now schedules `tidy-up` for read-notification retention.
 
 ## 10. Quick command reference
 

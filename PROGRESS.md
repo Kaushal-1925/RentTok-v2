@@ -6,9 +6,9 @@ Phase-wise, stepwise status of the Rentok build. Update this file after every wo
 - `[ ]` not started / remaining
 - `[~]` partially done or deliberately deferred (details in the item)
 
-**Last updated:** 2026-12-30 (after Phase 6 completion + full verification gate)
+**Last updated:** 2026-12-30 (Phase 7 core implementation; integration tests/docs pending)
 **Remote:** `https://github.com/Kaushal-1925/RentTok-v2` (`main`, tracking `origin/main`)
-**Current phase:** Phase 6 complete — awaiting approval to start Phase 7
+**Current phase:** Phase 7 in progress — rent records, reviews, reports, admin users/stats/audit/verification/disputes and maintenance implemented; Phase 7 integration tests + docs pending
 **Verified baseline:** see [HANDOFF.md](HANDOFF.md) §6 — typecheck + full lint clean, 24 unit suites / 142 tests, 10 integration suites / 131 tests, OpenAPI check, build + compiled smoke.
 
 ---
@@ -114,21 +114,21 @@ Phase-wise, stepwise status of the Rentok build. Update this file after every wo
 - [x] Phase 6 committed (`3202017` deps, `25a1155` notifications REST + push, `c9156f7` realtime gateways, `22fb9d6` DTO schema fix) and pushed to `RentTok-v2`
 - [ ] Approval to proceed to Phase 7
 
-## Phase 7 — Rent records, trust & moderation — pending
+## Phase 7 — Rent records, trust & moderation — IN PROGRESS
 
 **Exit criteria:** critical scenarios 6, 7, 8 tested; review eligibility tests; admin authorization tests (non-admin 403, admin mutations audited); signed URL expiry tests; rent-record state machine tests.
 
-- [ ] Rent records: `POST /tenancies/:id/rent-records` (multipart optional receipt PDF/JPG/PNG, private `rent-receipts` bucket, `amount_paise > 0`, period/payment date validation, active|completed tenancy), `GET /tenancies/:id/rent-records` (cursor + status filter), `GET /rent-records/:id` (signed receipt URL), `POST /rent-records/:id/acknowledge` (non-reporter, reported|disputed → acknowledged), `POST /rent-records/:id/dispute` (note required, reported → disputed), `POST /rent-records/:id/correct` (reporter only; original cancelled + replacement with `replaces_record_id`)
-- [ ] Enforce disclaimer semantics in DTOs/docs/tests: no `verified` flag, `acknowledgement_status` only; Rentok never verifies payments
-- [ ] Notifications (`rent_record_updated`), audit logs, realtime hooks for rent-record actions
-- [ ] Reviews: `POST /reviews` (participant of completed tenancy, reviewee derived server-side, duplicate 409, not completed 422), `GET /listings/:id/reviews`, `GET /users/:id/reviews`
-- [ ] Reports: `POST /reports` (listing and/or user, not self, reason enum, description 10–2000), `GET /reports/me`
-- [ ] Admin users: `GET /admin/users` (filters role/status/q, cursor), `GET /admin/users/:id` (detail + recent audit), `POST /admin/users/:id/suspend` (not self/other admins; kill GoTrue sessions + block API), `POST /admin/users/:id/reactivate`, `POST /admin/users/:id/role` (eligible roles only; never admin)
-- [ ] Verification: user `POST /profiles/me/verification` (multipart private doc to `verification-documents`, masked id number, status pending); admin `GET /admin/verifications`, `POST /admin/verifications/:userId/review` (decision + note, signed URLs only)
-- [ ] Admin reports queue: `GET /admin/reports`, `PATCH /admin/reports/:id` (status transitions, resolution note)
-- [ ] Admin audit viewer `GET /admin/audit-logs` (filters actor_id/resource_type/resource_id/action/from/to, cursor) and complete `GET /admin/stats` (users/listings/applications/tenancies/reports/new_7d)
-- [ ] Admin `disputed` tenancy transitions/resolution (from `active`; resolve back to `active|terminated|completed`; audited)
-- [ ] Maintenance jobs tidy-up (BullMQ `maintenance` queue if needed)
+- [x] Rent records: `POST /tenancies/:id/rent-records` (multipart optional receipt PDF/JPG/PNG, private `rent-receipts` bucket, `amount_paise > 0`, period/payment date validation, active|completed tenancy), `GET /tenancies/:id/rent-records` (cursor + status filter), `GET /rent-records/:id` (signed receipt URL), `POST /rent-records/:id/acknowledge` (non-reporter, reported|disputed → acknowledged), `POST /rent-records/:id/dispute` (note required, reported → disputed), `POST /rent-records/:id/correct` (reporter only; original cancelled + replacement with `replaces_record_id`)
+- [x] Enforce disclaimer semantics in DTOs/docs/tests: no `verified` flag, `acknowledgement_status` only; Rentok never verifies payments
+- [x] Notifications (`rent_record_updated`), audit logs, realtime hooks for rent-record actions
+- [x] Reviews: `POST /reviews` (participant of completed tenancy, reviewee derived server-side, duplicate 409, not completed 422), `GET /listings/:id/reviews`, `GET /users/:id/reviews`
+- [x] Reports: `POST /reports` (listing and/or user, not self, reason enum, description 10–2000), `GET /reports/me`
+- [x] Admin users: `GET /admin/users` (filters role/status/q, cursor), `GET /admin/users/:id` (detail + recent audit), `POST /admin/users/:id/suspend` (not self/other admins; kill GoTrue sessions + block API), `POST /admin/users/:id/reactivate`, `POST /admin/users/:id/role` (eligible roles only; never admin; `PATCH` alias)
+- [x] Verification: user `POST /profiles/me/verification` (multipart private doc to `verification-documents`, masked id number, status pending); admin `GET /admin/verifications`, `POST /admin/verifications/:userId/review` (decision + note, signed URLs only)
+- [x] Admin reports queue: `GET /admin/reports`, `PATCH /admin/reports/:id` (status transitions, resolution note)
+- [x] Admin audit viewer `GET /admin/audit-logs` (filters actor_id/resource_type/resource_id/action/from/to, cursor) and complete `GET /admin/stats` (users/listings/applications/tenancies/reports/new_7d)
+- [x] Admin `disputed` tenancy transitions/resolution (`active|completed → disputed`; resolve to `active|terminated|completed`; audited)
+- [x] Maintenance jobs tidy-up (BullMQ `maintenance` queue, `tidy-up` scheduled hourly; deletes only read notifications older than 90 days)
 - [ ] RLS/database updates for new storage buckets/policies/objects; tests for critical scenarios 6/7/8, review eligibility, admin authorization/audit, signed URL expiry, rent-record state machine, verification flow; docs/OpenAPI; verification gate; completion report
 
 ## Phase 8 — Flutter application completion — pending (toolchain constraint)
