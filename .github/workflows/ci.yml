@@ -118,6 +118,7 @@ jobs:
             $$;
             GRANT authenticated, anon TO rentok_api;
             CREATE DATABASE rentok_test OWNER rentok_api;
+            ALTER DATABASE rentok OWNER TO rentok_api;
           SQL
           )
           bootstrap_status=$?
