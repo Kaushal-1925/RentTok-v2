@@ -842,7 +842,7 @@ export class TenanciesService {
       }
       const now = new Date();
       const today = startOfUtcDay(now);
-      let listingStatusChange: ListingStatusChange | null = null;
+      let listingStatusChange: ListingStatusChange | null;
       let updated: TenancyDetailRecord;
 
       if (dto.status === 'active') {

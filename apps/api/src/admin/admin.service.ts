@@ -32,7 +32,7 @@ const USER_PROFILE_INCLUDE = { profile: true } satisfies Prisma.UserInclude;
 
 function metadataRecord(value: Prisma.JsonValue | null): Record<string, unknown> | null {
   if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
-    return value as Record<string, unknown>;
+    return value;
   }
   return null;
 }

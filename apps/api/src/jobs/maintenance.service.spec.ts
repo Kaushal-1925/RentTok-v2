@@ -1,11 +1,15 @@
 import type { PrismaService } from '../prisma/prisma.service';
 import { MaintenanceService, NOTIFICATION_RETENTION_DAYS } from './maintenance.service';
 
+interface DeleteManyArgs {
+  where: { readAt: { not: null; lt: Date } };
+}
+
 function createService(count = 0): {
   service: MaintenanceService;
-  deleteMany: jest.Mock;
+  deleteMany: jest.Mock<Promise<{ count: number }>, [DeleteManyArgs]>;
 } {
-  const deleteMany = jest.fn().mockResolvedValue({ count });
+  const deleteMany = jest.fn<Promise<{ count: number }>, [DeleteManyArgs]>().mockResolvedValue({ count });
   const prisma = { notification: { deleteMany } } as unknown as PrismaService;
   return { service: new MaintenanceService(prisma), deleteMany };
 }
@@ -30,10 +34,8 @@ describe('MaintenanceService', () => {
     const now = new Date('2026-07-01T00:00:00.000Z');
 
     await expect(service.tidyUp(now, 30)).resolves.toBe(2);
-    const call = deleteMany.mock.calls[0]?.[0] as
-      | { where?: { readAt?: { not?: unknown; lt?: Date } } }
-      | undefined;
-    expect(call?.where?.readAt?.not).toBeNull();
-    expect(call?.where?.readAt?.lt?.toISOString()).toBe('2026-06-01T00:00:00.000Z');
+    const call = deleteMany.mock.calls[0]?.[0];
+    expect(call?.where.readAt.not).toBeNull();
+    expect(call?.where.readAt.lt.toISOString()).toBe('2026-06-01T00:00:00.000Z');
   });
 });
