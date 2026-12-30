@@ -13,16 +13,16 @@ checklist) and [docs/roadmap.md](docs/roadmap.md) (phase scope + exit criteria).
 |---|---|
 | Repository | `https://github.com/Kaushal-1925/RentTok-v2` |
 | Branch | `main` (tracking `origin/main`) |
-| Latest Phase code commit | `680bde5 feat: add tenancy management (Phase 5)` |
-| History | `22c6484` Phase 1 → `5cb3494` Phase 2 → `ef0195a` Phase 3 → `549933c` Phase 4 → `680bde5` Phase 5 |
-| Current phase | **Phase 5 complete — awaiting approval to start Phase 6** |
+| Latest Phase code commit | `22fb9d6 fix(api): rename notification delivery preferences DTO` |
+| History | `22c6484` Phase 1 → `5cb3494` Phase 2 → `ef0195a` Phase 3 → `549933c` Phase 4 → `680bde5` Phase 5 → Phase 6 (`3202017`, `25a1155`, `c9156f7`, `22fb9d6`) |
+| Current phase | **Phase 6 complete — awaiting approval to start Phase 7** |
 | Working environment | WSL2 Ubuntu 26.04 arm64 on Windows 11 ARM64; repo on `/mnt/c/Users/sharm/OneDrive/Desktop/RentTok` (drvfs/OneDrive — slow I/O) |
 | Local infra | Native rootless Postgres 18 + PostGIS 3.6 (`127.0.0.1:54322`), Redis 8 (`127.0.0.1:6379`), GoTrue v2.200.0 (`127.0.0.1:9999`); API on `:3000` |
-| Verification baseline | Typecheck + full lint clean; **21 unit suites / 126 tests**; **8 integration suites / 115 tests**; OpenAPI check up to date; `nest build` + compiled smoke passed (2026-12-29) |
+| Verification baseline | Typecheck + full lint clean; **24 unit suites / 142 tests**; **10 integration suites / 131 tests**; OpenAPI check up to date; `nest build` + compiled smoke passed (2026-12-30) |
 
 **Working rules from the user:**
 1. Work phase by phase. Each phase ends with a completion report (Implemented / Files / Architecture / Database / Testing / Current status / Known issues / Next phase) and **stops for approval** before the next phase.
-2. Make **small atomic commits** after each completed unit of work and **push to `origin main` every minute** while actively working — the user wants **> 500 commits** in this repo by project end. Never create empty/meaningless commits; keep work genuinely granular (module → DTO → logic → tests → docs).
+2. Make **small atomic commits** after each completed unit of work and **push to `origin main` after each crucial work chunk** (user directive; target **> 500 commits** by project end). Never create empty/meaningless commits; keep work genuinely granular (module → DTO → logic → tests → docs).
 3. Never commit `.env`, secrets, credentials, `.local-infra/`, `.data/`, build outputs or `node_modules` (already gitignored; only `.env.example` is tracked).
 4. Report only what was actually executed/verified on this machine; flag unavailable toolchains honestly.
 
@@ -52,7 +52,7 @@ India-first, long-term room/flat rental marketplace: tenants discover listings, 
 ### drvfs slowness — use these workflows
 The repo is on OneDrive mounted into WSL; metadata-heavy tools are very slow. Expect:
 - `tsc --noEmit`: ~75 s; full ESLint: several minutes; **run tsc and eslint separately** (combined `&&` once exceeded 400 s).
-- Full unit Jest: ~9 min (worker-leak warning is benign; suite still passes); targeted integration suite: ~2–4 min; full integration: ~4–5 min; OpenAPI export: ~1–3 min; `nest build`: ~3 min; compiled API takes ~50 s to become ready.
+- Full unit Jest: ~4–9 min depending on load (worker-leak warning is benign; suite still passes); targeted integration suite: ~2–4 min; full integration: ~8 min; OpenAPI export: ~1–4 min; `nest build`: ~1–3 min; compiled API can take ~4 min to become ready on slow drvfs (poll at least 5 min).
 - Use generous timeouts (e.g. 600000–1800000 ms) for long commands.
 - Prefer direct binaries over `pnpm`/`pnpm exec` for speed:
   - `node node_modules/typescript/bin/tsc -p tsconfig.json --noEmit`
@@ -77,7 +77,7 @@ The repo is on OneDrive mounted into WSL; metadata-heavy tools are very slow. Ex
 ## 3. Implemented modules & API surface
 
 Source root: `apps/api/src`. Modules currently in `AppModule`:
-`AuthModule`, `UsersModule`, `ProfilesModule`, `ListingsModule`, `SearchModule`, `FavoritesModule`, `VisitsModule`, `ApplicationsModule`, `ConversationsModule`, `TenanciesModule`, `NotificationsModule`, `RealtimeModule`, `JobsModule`, `AdminModule`, `AuditModule`, `StorageModule`, `HealthModule`, `PrismaModule`, `RedisModule`, `AppConfigModule`, `LoggerModule`; cross-cutting `common/` (`auth`, `config`, `http`, `interactions`, `pagination`, `redis`).
+`AuthModule`, `UsersModule`, `ProfilesModule`, `ListingsModule`, `SearchModule`, `FavoritesModule`, `VisitsModule`, `ApplicationsModule`, `ConversationsModule`, `TenanciesModule`, `NotificationsModule` (imports `PushModule`), `RealtimeModule`, `JobsModule`, `AdminModule`, `AuditModule`, `StorageModule`, `HealthModule`, `PrismaModule`, `RedisModule`, `AppConfigModule`, `LoggerModule`; cross-cutting `common/` (`auth`, `config`, `http`, `interactions`, `pagination`, `redis`).
 
 ### Implemented routes (from compiled smoke log)
 - **Health:** `GET /health/live`, `GET /health/ready` (DB/Redis/storage checks).
@@ -91,11 +91,12 @@ Source root: `apps/api/src`. Modules currently in `AppModule`:
 - **Applications:** `POST/GET /applications`, `GET/PATCH /applications/:id`, `POST /applications/:id/accept|reject|withdraw`.
 - **Conversations:** `GET/POST /conversations`, `GET/POST /conversations/:id/messages`, `POST /conversations/:id/read`.
 - **Tenancies:** `GET /tenancies`, `GET/PATCH /tenancies/:id`, `POST /tenancies/:id/confirm-terms`, `POST /tenancies/:id/terminate`, `POST /tenancies/:id/complete`.
+- **Notifications:** `GET /notifications`, `GET /notifications/unread-count`, `POST /notifications/:id/read`, `POST /notifications/read-all`, `GET/PATCH /notifications/preferences`, `POST /notifications/device-tokens`, `DELETE /notifications/device-tokens/:token`.
 - **Admin:** `GET /admin/listings`, `GET /admin/tenancies`, `POST /admin/listings/:id/approve|reject|archive`.
+- **Realtime (Socket.IO):** namespaces `/chat`, `/applications`, `/notifications`; authenticated handshake, `/chat` `conversation:join`/`typing:start`/`typing:stop`; bridge consumes Redis `rentok:realtime:events`.
 - **Docs:** `GET /docs`, `GET /docs/openapi.json`.
 
-### Not yet implemented (Phases 6–9)
-- Socket.IO gateways (`/chat`, `/applications`, `/notifications`), Redis adapter subscription to `rentok:realtime:events`; notification REST endpoints/preferences/device tokens; FCM/log push worker.
+### Not yet implemented (Phases 7–9)
 - Rent records endpoints, reviews, reports, admin users, verification queue + user verification upload, admin reports queue, admin audit-logs viewer, full admin stats, admin `disputed` tenancy transitions, maintenance queue.
 - Flutter app (skeleton only) + generated Dart client (`packages/api-client`).
 - Hardening: security audit, rate-limit verification, 10k-listing benchmark, Sentry wiring, backup/restore test, release docs.
@@ -107,90 +108,70 @@ Source root: `apps/api/src`. Modules currently in `AppModule`:
 - `src/common/input.ts`: `normalizeOptionalText`, `parseRequiredDateOnly`.
 - `src/common/interactions/`: `UserCardDto`, `ListingSummaryDto`, `ExactAddressDto`, select constants + mappers (`toUserCard`, `toListingSummary`, `toExactAddress`).
 - `src/audit/audit.service.ts`: `record({ actorId, action, resourceType, resourceId, metadata, requestId }, tx?)` — always pass `tx` for in-transaction audit.
-- `src/notifications/notifications.service.ts`: `create(input, tx)` checks `notification_preferences.prefs[type].in_app` (default true; skipped rows return `null`); types include `application_created`, `application_updated`, `visit_created`, `visit_updated`, `message_new`, `tenancy_updated`, etc.
-- `src/realtime/realtime.service.ts`: publishes after commit to Redis channel `rentok:realtime:events` as `{ namespace, event, rooms, payload, emitted_at }`; methods incl. `tenancyUpdated(tenancy: object, userIds: string[])`, `notificationNew(notification)`; no-op during `RENTOK_EXPORT=1`.
+- `src/notifications/notifications.service.ts`: `create(input, tx)` checks `notification_preferences.prefs[type].in_app` (default true; skipped rows return `null`); `deliver(notification)` emits `notification:new` after commit and enqueues push (use it from all notification producers); REST list/read/preferences/device-token methods + pure helpers in `notification-prefs.ts`; types include `application_created`, `application_updated`, `visit_created`, `visit_updated`, `message_new`, `tenancy_updated`, etc.
+- `src/push/`: `PushQueueService` (BullMQ `push`/`send-push`, disabled in tests/export, preference re-check + invalid-token cleanup), `PushDriverService` (FCM when `FCM_SERVICE_ACCOUNT_JSON` valid else log driver), `fcm-push.driver.ts` (HTTP v1 RS256 OAuth caching), `log-push.driver.ts`, `push.types.ts` (`buildPushData`, `asPayloadRecord`, `parseFcmServiceAccount`).
+- `src/realtime/realtime.service.ts`: publishes after commit to Redis channel `rentok:realtime:events` as `{ namespace, event, rooms, payload, emitted_at }`; methods incl. `tenancyUpdated(tenancy: object, userIds: string[])`, `notificationNew(notification)`; no-op during `RENTOK_EXPORT=1`. `RentokIoAdapter` (Redis adapter + CORS), `RealtimeBridgeService` (subscriber + validated `.local` fan-out), `RealtimeAuthService` (JWT/suspension socket auth), and gateways `/chat`, `/applications`, `/notifications` live beside it. `configureWebSockets(app)` must run in bootstrap before init/listen.
 - `src/storage/`: `StorageService` (`putObject`, `deleteObject`, `getSignedUrl`, `getPublicUrl`, `readObject`), local disk driver with HMAC signed URLs, Supabase driver; private bucket `agreement-documents`, public `listing-photos`, `avatars`.
 - `src/jobs/expiry-scheduler.service.ts`: BullMQ scheduler ids `expiry:applications` (`expire-applications`) and `expiry:tenancies` (`expire-tenancies`), each every 10 min (`EXPIRE_*_INTERVAL_MS = 600000`); in-process worker dispatches to `ApplicationsExpiryService.expireOverdueApplications()` / `TenanciesService.expireUnconfirmedTenancies()`; disabled when `config.isTest || config.isOpenApiExport`; `redisConnectionFromUrl` parses `REDIS_URL`.
 - `src/admin/admin.controller.ts`: admin role always re-checked from DB (`ForbiddenException` / `FORBIDDEN` via service `assertAdmin`).
 
 ---
 
-## 4. Phase 5 tenancy implementation details (most recent work)
+## 4. Phase 6 messaging, realtime & notifications implementation details (most recent work)
 
-Files: `src/tenancies/{tenancies.service.ts (~1327 lines), tenancies.controller.ts, tenancies.module.ts, tenancy-state.ts, tenancy-state.spec.ts, agreement-validation.ts, agreement-validation.spec.ts}`, `src/tenancies/dto/tenancies.dto.ts`.
+Files: `src/notifications/{notifications.service.ts, notifications.controller.ts, notifications.module.ts, notification-prefs.ts, dto/notifications.dto.ts, *.spec.ts}`, `src/push/{push.types.ts, log-push.driver.ts, fcm-push.driver.ts, push-driver.service.ts, push-queue.service.ts, push.module.ts, *.spec.ts}`, `src/realtime/{realtime.service.ts, realtime.module.ts, realtime-auth.service.ts, realtime-bridge.service.ts, rentok-io.adapter.ts, realtime.types.ts, chat.gateway.ts, applications.gateway.ts, notifications.gateway.ts}`, `src/bootstrap.ts`, `src/main.ts`, `test/{notifications,realtime}.int-spec.ts`.
 
-### Pure helpers
-- `tenancy-state.ts`: `TENANCY_STATUSES`, `tenancyRoleFor(tenancy, userId)`, `assertTenancyAction(status, action, role)` (state machine + role authorization), `isTenancyActivationComplete`, `confirmationExpiryCutoff(now, ttlDays)`, `resolveCompletedEndDate(plannedEnd, now)`.
-- `agreement-validation.ts`: `AGREEMENT_DOCUMENT_BUCKET='agreement-documents'`, `AGREEMENT_SIGNED_URL_TTL_SECONDS=300`, `MAX_AGREEMENT_BYTES=15MB`, `agreementDocumentPath(tenancyId, docId)` → `{tenancyId}/{uuid}.pdf`, `isPdf(buffer)` (magic `%PDF-`).
+### Notifications REST (all routes `/api/v1/notifications`, authenticated, caller-scoped)
+- DTOs: `NotificationsQueryDto` (limit default 20 max 50, cursor, strict boolean `unread` accepting `true/false/1/0`, `after` uuid), `NotificationDto`, `NotificationPreferenceDto`, `NotificationDeliveryPreferencesDto` (renamed from `NotificationPreferencesDto` to avoid OpenAPI collision with profile response DTO), `UpdateNotificationPreferencesDto`, `UnreadCountDto`, `ReadAllResponseDto`, `RegisterDeviceTokenDto`, `DeviceTokenDto`; platforms `android|ios|web|windows|macos|linux`.
+- List: cursor `{t,i}` desc `(created_at DESC, id DESC)`; `after=<id>` ascending resync `{a}`; `unread=true` filter in both directions; `meta { limit, direction: 'desc'|'asc' }`. `after` + `cursor` → 400 field `after` code `conflict`; malformed cursor → `invalid_cursor`; invalid/foreign after/cursor anchor → 400 field `after`/`cursor` code `invalid_after`. Resync pagination must pass cursor only.
+- Read endpoints: `GET /unread-count` → `{ count }`; `POST /:id/read` idempotent, 404 unknown/foreign; `POST /read-all` → `{ updated }`; static routes declared before `/:id/read`.
+- Preferences: effective `{ defaults, types: { type: { in_app, push } } }` from defaults merged with stored partial flags; PATCH partial merge preserves other flag; `types:{}` is 200 no-op; validation error details codes: unknown type `types.<key>` `unknown_type`, non-object type `invalid_type`, unknown flag `types.<key>.<prop>` `unknown_field`, non-boolean `invalid_type`, empty type object `empty`; unknown stored keys ignored by `applyNotificationPreferencePatch`.
+- Device tokens: `POST /device-tokens` upserts by unique token, reassigns owner/platform, 201 new / 200 existing; `DELETE /device-tokens/:token` 204 idempotent caller-scoped.
+- `toNotificationDto` maps payload via `asPayloadRecord` (non-object/array → null).
 
-### Rules implemented
-- **Access:** list/detail participants; `GET /tenancies/:id` allows admin (DB role) — detail sets `counterpart`/`counterpart_contact` to `null` for non-party admins; all mutations/lifecycle require participant (admin non-party → 404). List items are list-shape `TenancyDto` (no address/contacts/agreement URL). Detail adds `exact_address`, `unit {id,label,unit_type}`, `tenant`/`landlord` cards, `counterpart`, `tenant_contact`/`landlord_contact` (`{ phone, email }`), `counterpart_contact`, `agreement_document_url` (signed URL TTL 300 s, `null` if no doc), `rent_record_summary { total_count, total_amount_paise, by_status { reported, acknowledged, disputed, cancelled } }` (sums all rent records incl. cancelled).
-- **PATCH:** participant only. Empty body → 400 `VALIDATION_ERROR` field `body`; explicit `null` for non-nullable fields rejected by DTO (`ValidateIf`); `end_date` may be `null` (open-ended). `terms` must be object (arrays rejected) and ≤ 10 KB JSON.
-  - `pending_agreement`: validates `end_date > start_date` (if non-null); overlap pre-check against other `pending_agreement|active` tenancies on the same unit (inclusive: `startDate <= nextEndDate` and (`endDate IS NULL` or `endDate >= nextStartDate`), skipping the compare when open-ended) → 409 `TENANCY_CONFLICT` details field `start_date`. Changed-field detection with `isDeepStrictEqual` for terms and numeric comparison; **no-op returns current detail unchanged** (no confirmation reset/audit/notification/realtime). Real changes clear both confirmations, notify counterpart (`Tenancy terms updated`), audit `tenancy.updated` with `changed_fields`, `previous`, `new`, `confirmations_reset: true`, emit realtime `tenancy:updated` to both parties. DB `23P01` mapped to same 409.
-  - `active`: only `end_date` allowed; if forbidden fields present or `end_date` missing → 400 `INVALID_STATE_TRANSITION` field `tenancy_status`; `end_date: null` or equal/earlier → 400 `VALIDATION_ERROR` field `end_date`; open-ended active tenancy → 422 `BUSINESS_RULE_VIOLATION` details `{ field: 'end_date', code: 'open_ended' }`; overlap → 409 `TENANCY_CONFLICT` field `end_date`. Does not reset confirmations; notify counterpart (`Tenancy end date extended`), audit `tenancy.updated` `confirmations_reset: false`, realtime.
-  - `completed`/`terminated`/`disputed` → 400 `INVALID_STATE_TRANSITION`.
-- **POST confirm-terms:** participant, `pending_agreement` only. Optional multipart field `agreement` (PDF ≤15 MB, non-empty, `isPdf`); wrong type → 415 `UNSUPPORTED_MEDIA_TYPE`; oversized → 413 `PAYLOAD_TOO_LARGE`; empty deemed file → 400 `VALIDATION_ERROR`. Stored privately at `agreement-documents/{tenancyId}/{uuid}.pdf`; replacement deletes previous object after commit; newly written object deleted if tx fails. Sets caller confirmation timestamp. First confirmation (when caller had not confirmed) notifies counterpart `Tenancy terms confirmed`; when both confirmed: `tenancy_status='active'`, `activated_at=now`, `agreement_status='signed'` if a document exists now or previously (else stays `not_uploaded`), listing `→ rented` when all active units locked (`markListingRentedIfUnavailable`). Both parties notified `Tenancy activated` on activation. Audit actions: `tenancy.agreement_uploaded` (if a file was uploaded in this call), `tenancy.terms_confirmed` (always), `tenancy.activated` (if activation occurred). Realtime `tenancy:updated` to both participants + `notification:new` for each notification. Lock order: unit → tenancy → listing. 200.
-- **POST terminate:** participant, from `active` or `pending_agreement` (else 400 `INVALID_STATE_TRANSITION`); reason trimmed 3–500 (DTO) → 400 otherwise. Sets `terminated`, `terminated_at=now`, `termination_reason`; calls `releaseListingIfAvailable(tx, listingId, today)` (listing `rented → active` if any active unit free); notifies both parties (`Tenancy terminated` / `Tenancy cancelled` for pending); audit `tenancy.terminated` with reason/previous status/`listing_status_change`; realtime. 200.
-- **POST complete:** participant, `active` only; `end_date = LEAST(today UTC, planned end)` or today if open-ended (`resolveCompletedEndDate`); sets `completed`; releases listing; both notified (`Tenancy completed`); audit `tenancy.completed` (previous/end dates, `listing_status_change`); realtime. 200.
-- **Expiry:** `expireUnconfirmedTenancies(now = new Date())`: cutoff `now − TENANCY_CONFIRMATION_TTL_DAYS` (default 7, env 1–90); selects `pending_agreement` with `createdAt <= cutoff` and (`tenantConfirmedAt IS NULL` or `landlordConfirmedAt IS NULL`), fetches with `TENANCY_LIST_INCLUDE`; per row conditional `updateMany` (`where id + tenancyStatus = pending_agreement`) → `terminated`, `terminatedAt=now`, `terminationReason='confirmation_expired'`; releases listing per expired row; notifies both parties (`Tenancy confirmation expired`); audit `tenancy.expired` actor null, metadata includes `created_at`, `cutoff`, `listing_status_change`; builds full list-shape `TenancyDto` event and emits realtime after commit; idempotent; returns count.
-- **Admin list:** `GET /admin/tenancies` — `assertAdmin` (DB), optional `status`, cursor `(created_at DESC, id DESC)`, returns `Paginated<TenancyDto>`, `meta { limit }`.
-- **Overlap nuance:** app pre-checks are inclusive (`[start, end]`) consistent with Phase 4 accept and `docs`; DB exclusion range is `[start, COALESCE(end,'infinity'))` (`[)`), so an adjacent-day pre-check is conservatively rejected while the DB constraint alone would allow it. Deliberate, documented; do not "fix" without revisiting both pre-check and docs.
+### Push
+- `PushQueueService`: BullMQ queue `push` + job `send-push`; disabled when `config.isTest || config.isOpenApiExport`; job attempts 3, exponential backoff 5000 ms, removeOnComplete/Fail 1000; public `process(job)` re-checks `isPushEnabled` (unknown type treated enabled), fetches device tokens, sends via driver, deletes invalid tokens with `{ userId, token: { in } }`. `NotificationsService.deliver(notification)` calls `realtime.notificationNew` + `push.enqueue`; all notification producers (applications/visits/tenancies/conversations) call `notifications.deliver`.
+- `PushDriverService`: uses `FcmPushDriver` when `config.fcmServiceAccountJson` set/valid, else `LogPushDriver`; malformed FCM JSON logs error and falls back to log driver.
+- `FcmPushDriver`: service-account validation (`project_id`, `client_email`, `private_key`), `\n` normalization, HTTP v1 `messages:send`, RS256 JWT OAuth token caching with 60 s margin, invalid-token classification (404 / `UNREGISTERED` / `INVALID_ARGUMENT` / message regex); injectable fetch/now for unit tests. `buildPushData` flattens payload to string map then sets `type`/`notification_id`.
 
-### Migration
-`apps/api/prisma/migrations/20261229020000_phase5_tenancy_completion/migration.sql`:
-```sql
-ALTER TABLE "tenancies" DROP CONSTRAINT "tenancies_end_date_check";
-ALTER TABLE "tenancies"
-  ADD CONSTRAINT "tenancies_end_date_check" CHECK (
-    "end_date" IS NULL OR "end_date" > "start_date" OR "tenancy_status" = 'completed'
-  );
-```
-Applied to dev DB; test DB rebuild applies it automatically.
+### Realtime / Socket.IO
+- `RentokIoAdapter` (in `rentok-io.adapter.ts`) overrides `createIOServer` with CORS allow-list from `CORS_ORIGINS` and installs `@socket.io/redis-adapter` using two ioredis clients unless `isOpenApiExport`; marks adapter-managed servers in a `WeakSet` exposed as `isRentokRealtimeServer(server)`. `dispose()` quits pub/sub. `configureWebSockets(app)` in `bootstrap.ts` is synchronous and called in `main.ts` before `enableShutdownHooks`; export script does not call it.
+- `RealtimeBridgeService`: namespaces map; subscribes to Redis `rentok:realtime:events` only when `registerNamespace(name, ns, managed=true)` and not export, so existing tests using default IoAdapter do not open subscribers/leak handles; parses/validates `{ namespace, event, rooms, payload }`; emits `namespace.local.to(room).emit(...)`; `waitUntilReady(timeoutMs=5000)` for tests; `onModuleDestroy` quits subscriber.
+- `RealtimeAuthService`: namespace middleware extracts token from `handshake.auth.token` (accepts optional `Bearer `) or `handshake.headers.authorization`; verifies via `JwtVerifierService`, requires `role === 'authenticated'`, provisions with `UsersService.ensureProvisioned`, rejects non-active account with `ACCOUNT_SUSPENDED` 403; error carries `data: { code, status }`; `isConversationParticipant(conversationId, userId)` checks Prisma.
+- Three gateways in `src/realtime/`: `ChatGateway` (`/chat`), `ApplicationsGateway` (`/applications`), `NotificationsGateway` (`/notifications`). Each applies auth middleware and registers namespace with bridge in `afterInit`; `handleConnection` joins `user:{userId}` and disconnects if user missing. `/applications` and `/notifications` accept no client room joins.
+- `/chat`: `conversation:join` validates zod `{ conversationId: uuid }`; DB participant check; ack success `{ ok: true, conversation_id }`; validation error `{ ok: false, error: { code: 'VALIDATION_ERROR', ... } }`; non-participant/unknown `NOT_FOUND`; internal `INTERNAL_ERROR`. `typing:start|stop` validates participation via DB (join not required), emits `{ conversation_id, user_id }` via `socket.to(room).emit` excluding sender. `message:new`/`message:read` arrive via bridge from persisted conversation services.
+- Root `/` namespace not explicitly rejected. No schema migration in Phase 6 (tables/RLS already existed from init).
 
-### Database pipeline (single source of truth)
-```
-supabase/migrations/0000_extensions.sql                    # postgis, pgcrypto, citext, pg_trgm, btree_gist (superuser)
-apps/api/prisma/migrations/20261228124025_init/            # Prisma DDL + raw SQL (FTS/GIN, GIST, CHECKs, exclusion)
-apps/api/prisma/migrations/20261229000000_listing_moderation_counters/
-apps/api/prisma/migrations/20261229010000_phase4_visit_notes/
-apps/api/prisma/migrations/20261229020000_phase5_tenancy_completion/
-supabase/migrations/0001_rls.sql                           # RLS enabled on all tables, policies, curated views
-supabase/migrations/0002_storage.sql                       # Supabase buckets/policies (Supabase envs only)
-```
-Never edit an applied migration. New schema changes: edit `schema.prisma`, create a new migration (`prisma migrate dev --create-only` on fast filesystem, or `prisma migrate diff --from-schema-datamodel ... --script`), append raw SQL addenda, then `bash infra/scripts/db-migrate.sh` (dev/test). `db-migrate.sh` applies extensions → `prisma migrate deploy` → RLS. RLS notes: `tenancies`/`rent_records` SELECT scoped to tenant/landlord via `current_user_id()`; no write policies; `anon` denied everything; curated public views round coordinates.
-
-### Storage buckets/paths
-- Public: `listing-photos/{listingId}/{photoId}.webp` (+ `_medium`, `_thumb`), `avatars`.
-- Private: `agreement-documents/{tenancyId}/{uuid}.pdf` (Phase 5, implemented; signed URL TTL 300 s), `chat-attachments/{conversationId}/{messageId}/{file}`, `rent-receipts/{tenancyId}/{recordId}/{file}`, `verification-documents/{userId}/{docId}` (planned Phase 6/7 — no endpoints yet except agreement documents).
-- Local driver signed URL shape: `http://localhost:3000/api/v1/files/signed/{bucket}/{path}?expires=...&signature=...`; test env sets `STORAGE_PUBLIC_BASE_URL=http://localhost:3000/api/v1/files/public` and `STORAGE_LOCAL_DIR=/tmp/rentok-test-storage`.
-
----
+### Test/bug notes
+- DTO OpenAPI collision caught during `check-openapi.sh`: profile response DTO (`src/profiles/dto/profiles-responses.dto.ts`) also named `NotificationPreferencesDto`; notifications response renamed to `NotificationDeliveryPreferencesDto` (`22fb9d6`), profile schema preserved.
+- Integration test sockets use `app.listen(0, '127.0.0.1')`, `configureWebSockets(app)` before init, `waitUntilReady()`, `socket.io-client`, small sleeps after joins/events to avoid flaky listener timing.
+- Compile startup on drvfs took ~3.5 min in final smoke; poll `/health/ready` generously (e.g. 5+ min) when smoke-testing compiled API.
 
 ## 5. Notifications / realtime / jobs status
 
-- `NotificationsService.create(input, tx)` already implemented: checks `notification_preferences.prefs[type].in_app` (default true), inserts `notifications` row with `type`, `title`, `body`, `payload` JSON, returns row or `null`; it does **not** yet enqueue FCM push (Phase 6).
-- Realtime hooks already call `RealtimeService`; gateways that subscribe to Redis `rentok:realtime:events` and fan out to Socket.IO rooms do **not** exist yet (Phase 6). Event names/payloads documented in `docs/api/specification.md` §17.
-- Expiry worker implementation: queue `expiry`; scheduler ids `expiry:applications`, `expiry:tenancies`; worker process in-process; test/export disable. When adding Phase 6 push queue, keep the same pattern (`upsertJobScheduler`, disabled in test/export, graceful shutdown).
-- `RENTOK_EXPORT=1` (OpenAPI export) must not require DB/Redis/network; export script is `apps/api/src/scripts/export-openapi.ts`, output `packages/api-contracts/openapi.json` (deterministic sorted keys; generated via `@nestjs/swagger` CLI plugin in `nest-cli.json`).
-
----
+- **Notifications:** persistence (`create(input, tx)`) + post-commit `deliver(notification)` (realtime + push enqueue) implemented; REST list/unread/read/read-all/preferences/device-tokens implemented; all producer services use `deliver`.
+- **Push:** BullMQ `push` queue/worker implemented with FCM HTTP v1 / log fallback, preference re-check, invalid-token cleanup; disabled in tests/export. Production FCM cloud delivery not exercised locally.
+- **Realtime:** Socket.IO gateways `/chat`, `/applications`, `/notifications`, shared JWT/suspension auth, Redis adapter, bridge channel fan-out, `/chat` join/typing authorization implemented. `RealtimeService` remains post-commit publisher; bridge consumes channel. `RENTOK_EXPORT=1` uses default adapter and no bridge subscription.
+- **Expiry worker:** queue `expiry` with schedulers `expiry:applications` / `expiry:tenancies` per 10 min unchanged; in-process worker, disabled in tests/export. No `media`/`maintenance` workers yet.
+- **Env:** `FCM_SERVICE_ACCOUNT_JSON` already in `.env.example`; push driver falls back to log driver when unset/invalid. Socket CORS uses `CORS_ORIGINS`; Redis URL uses `REDIS_URL`.
 
 ## 6. Testing & verification
 
-### Test map / latest verified results (2026-12-29)
-- **Unit:** 21 suites / **126 tests passed** (`node node_modules/jest/bin/jest.js --config jest.config.js`), ~9 min on drvfs; benign worker-leak warning.
-  - Specs under `src/**/*.spec.ts` (state machines, parsers, mappers, storage, config, filters, etc.).
-- **Integration:** 8 suites / **115 tests passed** (`bash infra/scripts/test-integration.sh`), real Postgres/PostGIS + Redis + GoTrue:
-  - `health.int-spec.ts` 5; `database.int-spec.ts` 5; `rls.int-spec.ts` 10; `gotrue.int-spec.ts` 2; `auth.int-spec.ts` 13; `marketplace.int-spec.ts` 42; `interactions.int-spec.ts` 23; `tenancies.int-spec.ts` 15.
+### Test map / latest verified results (2026-12-30)
+- **Unit:** 24 suites / **142 tests passed** (`node node_modules/jest/bin/jest.js --config jest.config.js --runInBand`), ~222 s on this machine; benign worker-leak warning.
+  - Specs under `src/**/*.spec.ts`; Phase 6 added `src/push/{push.types,fcm-push.driver,push-queue.service}.spec.ts` and extended `src/notifications/notification-prefs.spec.ts`.
+- **Integration:** 10 suites / **131 tests passed** (`bash infra/scripts/test-integration.sh`), ~481 s, real Postgres/PostGIS + Redis + GoTrue:
+  - `health.int-spec.ts` 5; `database.int-spec.ts` 5; `rls.int-spec.ts` 10; `gotrue.int-spec.ts` 2; `auth.int-spec.ts` 13; `marketplace.int-spec.ts` 42; `interactions.int-spec.ts` 23; `tenancies.int-spec.ts` 15; `notifications.int-spec.ts` 11; `realtime.int-spec.ts` 5.
 - **Typecheck:** `node node_modules/typescript/bin/tsc -p tsconfig.json --noEmit` clean.
 - **Lint:** `node node_modules/eslint/bin/eslint.js .` clean.
-- **OpenAPI:** `pnpm openapi:export` + `bash infra/scripts/check-openapi.sh` → up to date.
-- **Build/smoke:** `node node_modules/@nestjs/cli/bin/nest.js build` clean; compiled `dist/main.js` served `/health/ready` 200, mapped all routes, logged both expiry schedulers (`expire-applications`, `expire-tenancies`, 600000 ms), `/docs/openapi.json` listed tenancy paths, unauthenticated `GET /api/v1/tenancies` → 401.
+- **OpenAPI:** `node node_modules/ts-node/dist/bin.js --transpile-only src/scripts/export-openapi.ts` + `bash infra/scripts/check-openapi.sh` → up to date (notification REST + profile schemas; no profile schema collision).
+- **Build/smoke:** `node node_modules/@nestjs/cli/bin/nest.js build` clean; compiled `dist/main.js` served `/health/ready` 200, mapped notification routes, logged push worker start, realtime bridge subscription and both expiry schedulers, `/docs/openapi.json` listed all 7 notification paths, unauthenticated `GET /api/v1/notifications` → 401. Startup on drvfs can take ~3.5 min; poll generously.
 
 ### Harness conventions for new tests
 - `test/setup-env.ts`: sets `NODE_ENV=test`, silent logs, `DATABASE_URL=TEST_DATABASE_URL`, `STORAGE_DRIVER=local`, `STORAGE_LOCAL_DIR=/tmp/rentok-test-storage`; loaded via Jest `setupFiles`.
-- Unit config `jest.config.js`; integration config `jest.integration.config.js` (`testRegex: 'test/.*\\.int-spec\\.ts$'`, `runInBand`, `clearMocks: true`); integration `jest.setTimeout(120000)`.
-- Integration pattern: boot `AppModule` via `Test.createTestingModule`, `configureApp(app)`, `await app.init()`, create HTTP server, mint JWTs via `JwtService` with `config.supabaseJwtSecret` for actors created directly in Prisma; helper functions for requests/parsing envelope (`dataOf`, `errorOf`); cleanup in `afterAll` (delete in FK-safe order: rent records/tenancies/applications/notifications/prefs/audit/logs/listings/users; remove storage dirs).
+- Unit config `jest.config.js`; integration config `jest.integration.config.js` (`testRegex: 'test/.*\.int-spec\.ts$'`, `runInBand`, `clearMocks: true`); integration `jest.setTimeout(120000)`.
+- Integration pattern: boot `AppModule` via `Test.createTestingModule`, `configureApp(app)`, `await app.init()`, create HTTP server, mint JWTs via `JwtService` with `config.supabaseJwtSecret` for actors created directly in Prisma; helper functions for requests/parsing envelope (`dataOf`, `errorOf`); cleanup in `afterAll` (delete in FK-safe order: rent records/tenancies/applications/notifications/prefs/device tokens/audit/logs/listings/users; remove storage dirs).
+- Socket integration pattern (`test/realtime.int-spec.ts`): `app.listen(0, '127.0.0.1')` after `configureWebSockets(app)`, `await bridge.waitUntilReady()`, `socket.io-client` with `auth: { token }` or `extraHeaders`, wait for `connect`, small event/join synchronization sleeps. Existing tests use default IoAdapter so bridge does not subscribe/leak.
 - RLS pattern (`test/rls.int-spec.ts`): `asRole(prisma, 'authenticated'|'anon', claims, fn)` runs `SET LOCAL ROLE ...` + `set_config('request.jwt.claims', JSON.stringify(claims), true)` inside `$transaction`; fixtures include users, listing, unit, photo, favorite, accepted application, active tenancy, rent record; asserts participant visibility, no writes, anon denied.
 - Multer errors: `AllExceptionsFilter` maps `LIMIT_FILE_SIZE` → 413 `PAYLOAD_TOO_LARGE` and other Multer errors → 400 `VALIDATION_ERROR`.
 
@@ -200,12 +181,19 @@ Never edit an applied migration. New schema changes: edit `schema.prisma`, creat
 3. Unit jest full.
 4. Full integration (`bash infra/scripts/test-integration.sh`).
 5. OpenAPI export + `bash infra/scripts/check-openapi.sh`.
-6. `nest build` + compiled smoke (start `node dist/main.js`, poll `/health/ready`, check routes/scheduler logs, kill process).
-7. Update docs (`docs/api/specification.md`, `docs/runbook.md`, `docs/database/er-diagram.md`, `docs/architecture/overview.md`, `docs/roadmap.md`, `README.md`), `PROGRESS.md`, `HANDOFF.md`; small commits + push.
+6. `nest build` + compiled smoke (start `node dist/main.js`, poll `/health/ready` up to 5 min, check routes/scheduler/bridge/worker logs, kill process).
+7. Update docs (`docs/api/specification.md`, `docs/runbook.md`, `docs/database/er-diagram.md` if schema changed, `docs/architecture/overview.md`, `docs/roadmap.md`, `README.md`), `PROGRESS.md`, `HANDOFF.md`; small commits + push.
 
 ---
 
 ## 7. Change log (newest first — append new entries at the top)
+
+### 2026-12-30 — Phase 6: Messaging, realtime & notifications (`3202017`, `25a1155`, `c9156f7`, `22fb9d6`)
+- Added Socket.IO + Redis adapter deps and `RentokIoAdapter` / `configureWebSockets(app)`; authenticated `/chat`, `/applications`, `/notifications` gateways + `RealtimeAuthService` + `RealtimeBridgeService` consuming `rentok:realtime:events`.
+- Added notification REST endpoints (list/unread-count/read/read-all/preferences/device tokens) with DTO validation, preference helpers and ownership scoping.
+- Added BullMQ `push` queue/worker, FCM HTTP v1 + log drivers, invalid-token cleanup, `NotificationsService.deliver` wired into all producers.
+- Added `test/notifications.int-spec.ts` (11 tests), `test/realtime.int-spec.ts` (5 tests), push/preference unit specs; renamed notification preferences response DTO to avoid profile OpenAPI schema collision.
+- Updated docs/spec/runbook/architecture/roadmap; regenerated OpenAPI; verified typecheck, full lint, 24 unit suites/142 tests, 10 integration suites/131 tests, build + compiled smoke.
 
 ### 2026-12-29 — Repository handoff docs
 - Rewrote root `README.md` (proper project readme: features, stack, architecture, layout, quick start, env, testing, docs, workflow, core rules).
@@ -243,35 +231,29 @@ Never edit an applied migration. New schema changes: edit `schema.prisma`, creat
 
 ---
 
-## 8. Next steps — start here when approved for Phase 6
+## 8. Next steps — start here when approved for Phase 7
 
-1. Read `PROGRESS.md` §Phase 6 and `docs/roadmap.md` Phase 6 for full scope/exit criteria; check `docs/api/specification.md` §10/§13/§17 for contract details.
-2. Add Socket.IO + `@socket.io/redis-adapter` (verify package versions support NestJS 11; prefer NestJS gateway or standalone `socket.io` server attached to HTTP server). Keep OpenAPI export bootable without sockets/DB (check `config.isOpenApiExport`).
-3. Implement gateways with the shared JWT verifier + DB user/suspension checks; authenticate handshake; auto-join `user:{id}`; authorize `conversation:join` via DB participation.
-4. Bridge Redis `rentok:realtime:events` channel to Socket.IO rooms (subscribe via a dedicated ioredis connection; parse `{ namespace, event, rooms, payload }`; map `applications` namespace to room events).
-5. Add notification REST module (currently only persistence exists): list/unread-count/read/read-all/preferences/device-tokens with participant scoping, cursor pagination, preference defaults/upsert.
-6. Add BullMQ `push` queue + worker: enqueue on `NotificationsService.create` (when preference `push` enabled), FCM driver (env `FCM_SERVICE_ACCOUNT_JSON`) + log driver in dev; invalid-token cleanup; unit test for driver/preference logic.
-7. Add integration tests: multi-client Socket.IO (authorized + unauthorized third client rejected), typing/read-receipt broadcasts, reconnect REST resync, notification endpoints, preferences suppression; update RLS/database tests if new tables/objects.
-8. Follow the repo workflow: small atomic commits after each unit, push every minute; regenerate OpenAPI + run full verification gate; update docs/PROGRESS/HANDOFF; deliver Phase 6 completion report and stop for approval.
-
-**Commit/push reminder:** user explicitly wants > 500 commits by project end — commit each file/module/test/doc increment as a meaningful small commit (Conventional Commits) and push `main` frequently (every minute while working). Do not squash phase work into one commit going forward.
-
----
+1. Wait for explicit user approval; Phase 6 is complete and awaiting approval. Read `PROGRESS.md` §Phase 7 and `docs/roadmap.md` Phase 7 for scope/exit criteria; review `docs/api/specification.md` §9/§12/§14/§15/§16/§17 for contract details.
+2. Implement **rent records** (no payment verification/verified flag): multipart create on active/completed tenancy with optional receipt PDF/JPG/PNG in private `rent-receipts`, amount/period/payment-date validation, list cursor/status filter, detail with signed receipt URL, acknowledge/dispute/correct state machine (reporter-only correction creates replacement with `replaces_record_id`, original cancelled). Emit `rent_record_updated` notifications + realtime hooks + audits via existing `NotificationsService.deliver`/`RealtimeService`/`AuditService`.
+3. Implement **reviews** (eligible completed-tenancy participants only, reviewee derived server-side, duplicate 409, not completed 422; listing/user review lists) and **reports** (`POST /reports`, `GET /reports/me`), enforcing non-self, reason enum and description bounds.
+4. Implement **admin users** (list/detail with DB admin guard, suspend/reactivate/role changes with GoTrue session revocation, self/admin protections, audits), **verification** upload/review with private `verification-documents` + signed URLs, **admin reports queue**, **admin audit-log viewer**, full `GET /admin/stats`, and admin `disputed` tenancy transitions with resolution rules/audits.
+5. Add migrations only if schema/RLS/storage policies need updates (rent_records/verification columns/buckets/RLS); never edit applied migrations. Add integration tests for critical scenarios 6/7/8, review eligibility, admin authorization/audits, signed URL expiry, rent-record state machine, verification flow; update RLS/database assertions as needed.
+6. Follow repo workflow: small atomic commits after each completed unit, push after crucial chunks; regenerate OpenAPI + full verification gate; update docs/PROGRESS/HANDOFF; deliver Phase 7 completion report and stop for approval.
 
 ## 9. Known issues / deferred items
 
 - **Disputed tenancy transitions** (`active → disputed → active|terminated|completed`) are not implemented (Phase 7 admin tooling).
 - **No e-sign provider:** agreement PDF upload is optional; `agreement_status` uses `not_uploaded | uploaded | signed` where `signed` is set automatically on activation when a document exists.
 - **Overlap pre-check inclusive vs DB `[)` range** — adjacent-day conflicts are conservatively rejected by app pre-check (consistent with Phase 4 accept + docs; deliberate).
-- **No notification HTTP endpoints / Socket.IO / FCM yet** (Phase 6); only persistence + Redis hooks exist.
+- **FCM cloud delivery not exercised locally:** push unit tests use injectable fetch/now and log-driver fallback; real `FCM_SERVICE_ACCOUNT_JSON` credentials and multi-instance Redis adapter fan-out are unverified in production-like environment.
+- **Socket.IO root namespace** is not explicitly rejected; only `/chat`, `/applications`, `/notifications` have gateways. Clients authenticate per namespace; `/chat` join/typing authorization is DB-checked.
 - **No Flutter/Dart toolchain** on this machine → no `flutter analyze`/`flutter test`, no Dart client generation, no APK/desktop builds.
 - **Docker/Supabase CLI stack unverified** (no Docker/sudo); `.github/workflows/ci.yml` authored but not yet run on GitHub Actions (GoTrue not provisioned there; `gotrue.int-spec.ts` self-skips when unreachable).
-- **drvfs slowness** causes long test/build times; Jest prints a benign worker-leak warning; use generous timeouts and direct node binaries.
-- **Test DB** is reset by `test-integration.sh`; dev DB already has all four Prisma migrations applied (Phase 5 migration applied via `db-migrate.sh`).
+- **drvfs slowness** causes long test/build/startup times (compiled API can take ~3.5–4 min to listen); Jest prints a benign worker-leak warning; use generous timeouts and direct node binaries.
+- **Test DB** is reset by `test-integration.sh`; dev DB already has all four Prisma migrations applied (Phase 6 required no migration).
 - **`.env.example` tracked, `.env` ignored** — `SUPABASE_JWT_SECRET`/`STORAGE_SIGNING_SECRET` in `.env.example` are dev-only placeholders; never reuse in production.
 - **OpenAPI/Dart client:** `packages/api-client` does not exist yet; Dart generation is deferred until tooling exists.
-
----
+- **No `media` or `maintenance` BullMQ workers** yet (photo processing remains synchronous; media cleanup/maintenance optional per roadmap).
 
 ## 10. Quick command reference
 
@@ -281,14 +263,14 @@ bash infra/scripts/dev-infra.sh status          # postgres/redis/gotrue
 bash infra/scripts/dev-infra.sh up              # start infra (creates .env from .env.example on first run)
 bash infra/scripts/db-migrate.sh                # extensions -> prisma migrate deploy -> RLS (dev)
 bash infra/scripts/test-integration.sh          # reset rentok_test + migrate + RLS + run all *.int-spec.ts
-bash infra/scripts/test-integration.sh test/tenancies.int-spec.ts
+bash infra/scripts/test-integration.sh test/notifications.int-spec.ts
 bash infra/scripts/check-openapi.sh
 
 # from apps/api (faster direct binaries on drvfs)
 node node_modules/typescript/bin/tsc -p tsconfig.json --noEmit
 node node_modules/eslint/bin/eslint.js .
 node node_modules/jest/bin/jest.js --config jest.config.js
-node node_modules/jest/bin/jest.js --config jest.integration.config.js --runInBand test/tenancies.int-spec.ts
+node node_modules/jest/bin/jest.js --config jest.integration.config.js --runInBand test/notifications.int-spec.ts
 node node_modules/@nestjs/cli/bin/nest.js build
 node node_modules/ts-node/dist/bin.js --transpile-only src/scripts/export-openapi.ts
 node dist/main.js                               # compiled API; needs infra up + .env

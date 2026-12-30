@@ -187,7 +187,7 @@ No payment-collection/verification endpoints exist. Responses include `"verified
 
 Conversation list/message reads are participant-scoped (non-participant 404). Each message does not write an audit log; only `conversation.created` is audited.
 
-Socket.IO (namespace `/chat`): handshake `auth.token`; client emits `conversation:join { conversationId }` (server verifies participation, joins `conversation:{id}` or acks error), `typing:start|stop { conversationId }` relayed to the room. Server events: `message:new`, `message:read`, `typing:start`, `typing:stop`.
+Socket.IO (namespace `/chat`): handshake JWT in `auth.token` (or `Authorization: Bearer` header), verified with the same HTTP JWT verifier; suspended accounts are rejected with `{ code: "ACCOUNT_SUSPENDED", status: 403 }`, missing/invalid/expired tokens are rejected. On connect the socket joins `user:{userId}`. Client emits `conversation:join { conversationId }` (UUID) — server checks DB participation and acks `{ ok: true, conversation_id }` (validation error `{ ok: false, error: { code, message } }`, non-participant/unknown `NOT_FOUND`). Joined sockets receive `message:new` and `message:read`; `typing:start|stop { conversationId }` (participation re-checked in DB, join not required) is relayed to the other room members as `{ conversation_id, user_id }` excluding the sender. Reconnect = re-auth → rejoin conversation → REST resync via `GET /conversations/:id/messages?after=<lastMessageId>`.
 
 ## 11. Favorites
 
@@ -207,20 +207,20 @@ Socket.IO (namespace `/chat`): handshake `auth.token`; client emits `conversatio
 
 ## 13. Notifications
 
-**Phase 4 status:** only persistence is implemented — `NotificationsService.create(input, tx)` runs inside the caller's transaction, checks `notification_preferences.prefs[type].in_app` (default true; suppressed rows are skipped), and inserts the `notifications` row. The REST endpoints, device tokens, Socket.IO `/notifications` gateway and FCM push dispatch below land in Phase 6.
+**Phase 6 status (implemented):** `NotificationsService.create(input, tx)` persists rows inside the caller's transaction, skipping when `notification_preferences.prefs[type].in_app` is false (default true). After commit, `NotificationsService.deliver(notification)` emits `notification:new` via the realtime bridge and enqueues a BullMQ `push` job (`send-push`); the worker re-checks the recipient's push preference (default true), sends through FCM (HTTP v1, RS256 service account from `FCM_SERVICE_ACCOUNT_JSON`) or the log driver when FCM is not configured, and removes invalid FCM tokens scoped to the user. Push enqueue/worker is disabled in tests and OpenAPI export. All notification REST endpoints are caller-scoped; `payload` is returned as an object or `null`.
 
 | Method | Path | Auth | Notes |
 |---|---|---|---|
-| GET | `/notifications` | auth | Caller's notifications, cursor `(created_at DESC, id DESC)`; optional `?unread=true`, `?after=<id>` resync. |
+| GET | `/notifications` | auth | Caller's notifications, cursor `(created_at DESC, id DESC)`, limit default 20/max 50; optional strict-boolean `?unread=true`, `?after=<id>` resync (ascending, `meta.direction: "asc"` vs `"desc"`). `after` + `cursor` → 400 field `after` code `conflict`; invalid/foreign anchor → 400 code `invalid_after`; malformed cursor → `invalid_cursor`. Resync pagination must pass only `cursor`. |
 | GET | `/notifications/unread-count` | auth | `{ count }` for badges. |
-| POST | `/notifications/:id/read` | owner | Sets `read_at` (idempotent). Returns updated item. |
+| POST | `/notifications/:id/read` | owner | Sets `read_at` (idempotent). Returns updated item; unknown/foreign → 404. |
 | POST | `/notifications/read-all` | auth | Marks all unread read. Returns `{ updated }`. |
-| GET | `/notifications/preferences` | auth | `{ defaults, types: { "<type>": { in_app, push } } }`. |
-| PATCH | `/notifications/preferences` | auth | Partial upsert of per-type flags. |
-| POST | `/notifications/device-tokens` | auth | `{ token, platform }` upsert. |
-| DELETE | `/notifications/device-tokens/:token` | owner | Remove on logout/uninstall. |
+| GET | `/notifications/preferences` | auth | `{ defaults, types: { "<type>": { in_app, push } } }` for the caller (stored values merged over defaults, partial flags preserved). |
+| PATCH | `/notifications/preferences` | auth | Partial upsert of per-type flags. Validation: unknown type `types.<key>` `unknown_type`, non-object `invalid_type`, unknown flag `types.<key>.<prop>` `unknown_field`, non-boolean `invalid_type`, empty type object `empty`; `types: {}` is a 200 no-op. |
+| POST | `/notifications/device-tokens` | auth | `{ token, platform }` upsert by unique token; reassigns ownership/platform. Platforms: `android`, `ios`, `web`, `windows`, `macos`, `linux`. 201 new / 200 existing. |
+| DELETE | `/notifications/device-tokens/:token` | owner | 204 idempotent; scoped to caller's tokens. |
 
-Socket.IO namespace `/notifications`: server emits `notification:new` to `user:{id}` room. Namespace `/applications`: `application:created`, `application:updated`, `visit:updated`, `tenancy:updated` to participant `user:{id}` rooms.
+Socket.IO namespace `/notifications`: server emits `notification:new` to `user:{id}` room. Namespace `/applications`: `application:created`, `application:updated`, `visit:updated`, `tenancy:updated` to participant `user:{id}` rooms. Both namespaces require the same JWT handshake auth/suspension checks as `/chat`, auto-join `user:{id}`, accept no client joins, and fan out events published on Redis channel `rentok:realtime:events` (persist-then-broadcast).
 
 ## 14. Reports
 
@@ -273,7 +273,7 @@ Every admin mutation runs in a transaction with its `audit_logs` insert. Admin r
 
 All events are emitted **after** the DB commit. Clients treat events as hints: canonical state comes from REST; reconnect flow = re-auth → rejoin rooms → REST resync (`after`/`updated_at` cursors).
 
-**Phase 4/5 status:** `RealtimeService` publishes all of the above events to the Redis channel `rentok:realtime:events` as JSON `{ namespace: "chat"|"applications"|"notifications", event, rooms: string[], payload, emitted_at }` (fire-and-forget; publish failures are logged and never fail the request; skipped during OpenAPI export). The Socket.IO gateways that subscribe and fan out to rooms land in Phase 6. Payload key differences at hook level: `visit:updated` carries `{ visit }`, `application:created` `{ application }`, `application:updated` `{ application, tenancy_id? }`, `tenancy:updated` `{ tenancy }` where `tenancy` is the list-shape `TenancyDto` (emitted by PATCH, confirm-terms, terminate, complete and expiry to both participants), `message:new` `{ message, conversation_id }`, `message:read` `{ conversation_id, reader_id, up_to_message_id, read_at }`, `notification:new` `{ notification }`.
+**Phase 6 status (implemented):** `RealtimeService` publishes all of the above events after the DB commit to Redis channel `rentok:realtime:events` as JSON `{ namespace: "chat"|"applications"|"notifications", event, rooms: string[], payload, emitted_at }` (fire-and-forget; publish failures are logged and never fail the request; skipped during OpenAPI export). Authenticated Socket.IO gateways `/chat`, `/applications` and `/notifications` use a Socket.IO Redis adapter and a `RealtimeBridgeService` subscriber that validates bridge events and emits to the requested rooms (`namespace.local.to(room)`), ensuring each event is delivered once per API instance via the adapter. Bridge subscription/Redis adapter are only installed when `configureWebSockets(app)` (bootstrap/main) runs and not during export/tests using the default adapter. Payload key differences at hook level: `visit:updated` carries `{ visit }`, `application:created` `{ application }`, `application:updated` `{ application, tenancy_id? }`, `tenancy:updated` `{ tenancy }` where `tenancy` is the list-shape `TenancyDto` (emitted by PATCH, confirm-terms, terminate, complete and expiry to both participants), `message:new` `{ message, conversation_id }`, `message:read` `{ conversation_id, reader_id, up_to_message_id, read_at }`, `notification:new` `{ notification }` (also sent through `NotificationsService.deliver` alongside push enqueue).
 
 ## 18. OpenAPI & client generation workflow
 

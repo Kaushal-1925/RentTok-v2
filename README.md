@@ -2,7 +2,7 @@
 
 **India-first long-term room & flat rental marketplace.** Tenants discover homes, contact landlords, schedule visits, apply for rentals and manage tenancies. Rent is paid directly between tenant and landlord — Rentok keeps optional rent records and **never collects rent, holds deposits, transfers funds or verifies bank payments**.
 
-> **Status:** Phase 5 — tenancy management is complete (awaiting approval). Phases 0–5 are implemented and verified on the local backend stack. Phase 6 (realtime gateways, notification endpoints, FCM push) is next.
+> **Status:** Phase 6 — messaging, realtime & notifications is complete (awaiting approval). Phases 0–6 are implemented and verified on the local backend stack. Phase 7 (rent records, trust & moderation) is next.
 > See [PROGRESS.md](PROGRESS.md) for the phase-wise done/remaining checklist and [HANDOFF.md](HANDOFF.md) for the full change log, architecture notes and continuation guide.
 
 ## Table of contents
@@ -30,11 +30,11 @@
 | **Marketplace** | Listings CRUD + rentable units; moderation state machine and admin queue (`submit`, `approve`, `reject`, `pause`, `resume`, `archive`) with commercial-edit re-review; synchronous `sharp` photo pipeline (full/medium/thumb WebP, magic-byte sniffing, 15-photo limit); public and HMAC-signed private file serving (local driver + Supabase driver); search with FTS, trigram locality matching, PostGIS radius, filters, 5 keyset sorts and bounded query counts; favorites; privacy-safe public DTOs (rounded coordinates, no exact address); RLS views. |
 | **Visits, applications & messaging** | Visit request lifecycle with full state machine and reasons; rental applications with tenant-pending-only edits, duplicate prevention, `start_review`, transactional accept creating a `pending_agreement` tenancy (unit/application row locks, overlap check, `23P01` exclusion-constraint backstop → 409 `TENANCY_CONFLICT`); REST conversations & messages with find-or-create, cursor history, `?after` resync, read receipts and unread counts; transactional notification persistence (preference-gated in-app); realtime event hooks published after commit to Redis (`rentok:realtime:events`); BullMQ expiry scheduler for overdue applications. |
 | **Tenancies (Phase 5)** | `GET /tenancies` (role/status filters, cursor, privacy-safe list DTO); `GET /tenancies/:id` (participants + admin; exact address, contact reveal, 300 s signed agreement URL, rent-record summary); `PATCH /tenancies/:id` (pending terms edits with no-op short-circuit + confirmation reset; active end-date extension only; overlap pre-check + DB backstop); `POST /tenancies/:id/confirm-terms` (dual confirmation activation, optional PDF upload with `%PDF-`/15 MB validation, private `agreement-documents` storage + old-document cleanup, listing → `rented`); `POST /tenancies/:id/terminate`; `POST /tenancies/:id/complete`; confirmation-expiry scheduler `expiry:tenancies` / `expire-tenancies` (every 10 min, idempotent); `GET /admin/tenancies`; audit/notification/realtime hooks. |
-| **Verification** | Typecheck + full lint clean; 21 unit suites / 126 tests; 8 integration suites / 115 tests against real Postgres/PostGIS, Redis and GoTrue; OpenAPI export + contract check; compiled API smoke test (health, routes, schedulers, auth guard). |
+| **Messaging, realtime & notifications (Phase 6)** | Notification REST API (cursor list with unread filter + `after` resync, unread count, mark-read/read-all, validated per-type preferences, owner-scoped device tokens); post-commit `NotificationsService.deliver` wired into all producers; BullMQ `push` queue with FCM HTTP v1 + log fallback drivers, preference re-check and invalid-token cleanup; authenticated Socket.IO namespaces `/chat`, `/applications`, `/notifications` with JWT/suspension handshake checks, DB-authorized conversation joins/typing, Redis adapter + validated bridge fan-out, reconnect/REST resync support; notification/realtime integration + push unit tests. |
+| **Verification** | Typecheck + full lint clean; 24 unit suites / 142 tests; 10 integration suites / 131 tests against real Postgres/PostGIS, Redis and GoTrue; OpenAPI export + contract check; compiled API smoke test (health, routes, push worker, realtime bridge, schedulers, auth guard). |
 
 ## Not yet implemented
 
-- **Phase 6:** Socket.IO gateways (`/chat`, `/applications`, `/notifications`) with JWT handshake + Redis adapter + server-side room authorization; notification REST endpoints, preferences, device tokens; FCM/log push worker (`push` queue).
 - **Phase 7:** Rent-record endpoints (bookkeeping only), reviews, reports, admin users management, verification queue + private document upload, admin reports queue, audit-log viewer, stats, admin `disputed` tenancy transitions, maintenance jobs.
 - **Phase 8:** Full Flutter application targeting **Android, iOS and Web** (currently only a directory skeleton; Flutter SDK is not available in this WSL distro) and generated Dart API client (`packages/api-client`). Platform setup requirements: Android Studio/Android SDK, Xcode on macOS for iOS, Chrome/static hosting for Flutter web.
 - **Phase 9:** Security audit, rate-limit verification, 10k-listing performance benchmark, Sentry wiring, backup/restore test, release configuration.
@@ -47,10 +47,10 @@
 | API | NestJS 11 (TypeScript, REST `/api/v1`, Swagger/OpenAPI 3.1), Prisma 6, class-validator DTOs |
 | Database | PostgreSQL 18 + PostGIS 3.6 (Supabase Postgres in production; portable local Postgres for dev), RLS policies, exclusion constraints |
 | Auth | Supabase Auth / GoTrue v2.200.0 (JWT verified by NestJS: HS256 local, JWKS hosted) |
-| Cache & queues | Redis 8, BullMQ 6 (`expiry` queue with repeating schedulers) |
+| Cache & queues | Redis 8, BullMQ 6 (`expiry` queue with repeating schedulers, `push` queue), Socket.IO Redis adapter |
 | Storage | Local disk driver with HMAC-signed URLs (dev); Supabase Storage driver (production) |
-| Realtime | Redis pub/sub publication hooks now; Socket.IO + Redis adapter in Phase 6 |
-| Push & monitoring | FCM (Phase 6), Pino structured logs + request IDs, Sentry env-gated (Phase 9) |
+| Realtime | Socket.IO gateways `/chat`, `/applications`, `/notifications` + `@socket.io/redis-adapter` + Redis bridge pub/sub; JWT/suspension handshake auth |
+| Push & monitoring | BullMQ `push` worker with FCM HTTP v1 (RS256 service account) or log driver fallback, Pino structured logs + request IDs, Sentry env-gated (Phase 9) |
 | Mobile / desktop | Flutter (Material 3, Riverpod, GoRouter, Dio, Freezed) — Phase 8; generated Dart client from OpenAPI |
 | Tooling | pnpm workspaces, Turborepo, ESLint (type-checked) + Prettier, Jest + Supertest, native rootless infra scripts |
 
@@ -62,8 +62,8 @@
 - **Money & time:** all money is stored as integer paise (`*_paise` fields); timestamps are UTC; date-only fields are `YYYY-MM-DD` (`@db.Date`).
 - **Privacy:** public listing payloads expose 3-decimal-rounded coordinates and no `address_line`; exact address, contact details and private documents are revealed only to participants (and admins for oversight) through tenancy/application detail with signed URLs.
 - **Transactions & consistency:** multi-row mutations run in Prisma transactions with deterministic lock order (`unit → tenancy → listing`); tenancy overlap is enforced by the `tenancies_unit_no_overlap` exclusion constraint as a DB backstop; audit rows are written in the same transaction.
-- **Persist before broadcast:** notifications are persisted in the caller's transaction; realtime events publish to Redis after commit (best-effort, skipped during OpenAPI export).
-- **Background jobs:** a BullMQ `expiry` worker runs in-process (disabled in tests/OpenAPI export) with schedulers `expiry:applications` and `expiry:tenancies` every 10 minutes.
+- **Persist before broadcast:** notifications are persisted in the caller's transaction; realtime events publish to Redis `rentok:realtime:events` after commit and authenticated Socket.IO gateways fan out to authorized rooms with `.local` adapter delivery (best-effort, skipped during OpenAPI export).
+- **Background jobs:** in-process BullMQ workers (disabled in tests/OpenAPI export): `expiry` schedulers every 10 minutes (`expiry:applications`, `expiry:tenancies`) and `push` dispatch with preference re-check and invalid-token cleanup.
 
 ```
 Flutter app (Phase 8) ──HTTP/WS──▶ NestJS API /api/v1 ──▶ PostgreSQL 18 + PostGIS
@@ -210,7 +210,7 @@ Integration tests run against real Postgres/PostGIS, Redis and GoTrue (see `apps
 
 ## Development workflow
 
-- **Small commits, frequent pushes:** commit each self-contained unit of work (module, DTO, service method, test, doc update) with Conventional Commits and push `main` to `origin` every minute while actively working.
+- **Small commits, frequent pushes:** commit each self-contained unit of work (module, DTO, service method, test, doc update) with Conventional Commits and push `main` to `origin` after each crucial work chunk.
 - **Keep the trackers current:** after each work chunk update [PROGRESS.md](PROGRESS.md) (step status) and [HANDOFF.md](HANDOFF.md) (change log + handoff context).
 - **Contract + docs in the same change:** when API/realtime/storage behavior changes, regenerate OpenAPI (`pnpm openapi:export`) and update the relevant docs (`docs/api/specification.md`, `docs/runbook.md`, `docs/database/er-diagram.md`, architecture overview) plus `check-openapi.sh`.
 - **Migrations:** never edit an applied migration; add a new Prisma migration under `apps/api/prisma/migrations/` for schema changes and raw SQL addenda where Prisma cannot express them (runbook §4).

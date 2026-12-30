@@ -6,10 +6,10 @@ Phase-wise, stepwise status of the Rentok build. Update this file after every wo
 - `[ ]` not started / remaining
 - `[~]` partially done or deliberately deferred (details in the item)
 
-**Last updated:** 2026-12-29 (after Phase 5 completion + repository handoff docs)
+**Last updated:** 2026-12-30 (after Phase 6 completion + full verification gate)
 **Remote:** `https://github.com/Kaushal-1925/RentTok-v2` (`main`, tracking `origin/main`)
-**Current phase:** Phase 5 complete — awaiting approval to start Phase 6
-**Verified baseline:** see [HANDOFF.md](HANDOFF.md) §6 — typecheck + full lint clean, 21 unit suites / 126 tests, 8 integration suites / 115 tests, OpenAPI check, build + compiled smoke.
+**Current phase:** Phase 6 complete — awaiting approval to start Phase 7
+**Verified baseline:** see [HANDOFF.md](HANDOFF.md) §6 — typecheck + full lint clean, 24 unit suites / 142 tests, 10 integration suites / 131 tests, OpenAPI check, build + compiled smoke.
 
 ---
 
@@ -74,7 +74,7 @@ Phase-wise, stepwise status of the Rentok build. Update this file after every wo
 - [x] Unit tests + `interactions.int-spec.ts` (23 tests)
 - [x] Phase 4 completion report delivered and committed (`549933c`)
 
-## Phase 5 — Tenancy management — COMPLETE (awaiting approval)
+## Phase 5 — Tenancy management — COMPLETE
 
 - [x] Migration `20261229020000_phase5_tenancy_completion`: relax `tenancies_end_date_check` to allow completed early endings; applied to dev DB; test DB rebuilt cleanly
 - [x] `tenancy-state.ts` + `agreement-validation.ts` helpers with unit specs (13 unit tests total)
@@ -93,24 +93,26 @@ Phase-wise, stepwise status of the Rentok build. Update this file after every wo
 - [x] Docs updated (`docs/api/specification.md` §8/§15/§17/§19, `docs/database/er-diagram.md`, `docs/runbook.md` §6.3, `docs/architecture/overview.md`, `docs/roadmap.md`, `README.md`), OpenAPI regenerated + `check-openapi.sh` passed
 - [x] Verification: typecheck, full lint, 21 unit suites / 126 tests, 8 integration suites / 115 tests, `nest build`, compiled smoke (health, routes, schedulers, 401 guard)
 - [x] Phase 5 committed (`680bde5 feat: add tenancy management (Phase 5)`) and pushed to `RentTok-v2`
-- [ ] Approval to proceed to Phase 6
+- [x] Approval to proceed to Phase 6 (Phase 6 completed below)
 
 ---
 
-## Phase 6 — Messaging, realtime & notifications — NEXT (not started)
+## Phase 6 — Messaging, realtime & notifications — COMPLETE (awaiting approval)
 
 **Exit criteria:** critical scenario 10 + unauthorized conversation history tested; multi-client integration test (two socket clients, third unauthorized client rejected); reconnect test (missed events recovered via REST); push driver unit test.
 
-- [ ] Add Socket.IO + Redis adapter dependency and websocket bootstrap in NestJS (attach to HTTP server; graceful shutdown; disabled/isolated for OpenAPI export if needed)
-- [ ] Gateway auth: JWT handshake validation (same verifier as HTTP), suspension check, auto-join personal room `user:{id}`, reject invalid/expired tokens
-- [ ] `/chat` namespace: `conversation:join { conversationId }` with DB participation authorization; `typing:start`/`typing:stop` relayed to room (excluding sender); server emits `message:new` and `message:read`
-- [ ] `/applications` namespace: subscribe to Redis `rentok:realtime:events` and fan out `application:created`, `application:updated`, `visit:updated`, `tenancy:updated` to participant `user:{id}` rooms
-- [ ] `/notifications` namespace: fan out `notification:new` to `user:{id}`
-- [ ] REST notifications: `GET /notifications` (cursor `(created_at DESC, id DESC)`, `?unread=true`, `?after=<id>` resync), `GET /notifications/unread-count`, `POST /notifications/:id/read`, `POST /notifications/read-all`, `GET /notifications/preferences`, `PATCH /notifications/preferences`, `POST /notifications/device-tokens`, `DELETE /notifications/device-tokens/:token`
-- [ ] Preferences/defaults contract (`{ defaults, types: { "<type>": { in_app, push } } }`, partial upsert)
-- [ ] Push dispatch: BullMQ `push` queue + worker respecting `notification_preferences` (in-app/push), FCM driver (production) + log driver (dev), invalid token cleanup; enqueue on notification creation
-- [ ] Tests: multi-client socket integration (2 authorized clients + 3rd unauthorized rejected), message/read/typing broadcasts, reconnect + REST resync, notification REST endpoints/preferences/device tokens, push driver unit test, suspension handshake rejection, RLS/database updates if schema changes
-- [ ] Update docs (`docs/api/specification.md` §10/§13/§17, `docs/runbook.md`, `docs/architecture/overview.md`, roadmap), regenerate OpenAPI + check, run full verification gate, update `PROGRESS.md` + `HANDOFF.md`, deliver Phase 6 completion report and stop for approval
+- [x] Socket.IO + Redis adapter dependencies (`socket.io`, `@socket.io/redis-adapter`, Nest gateways/platform-socket.io, dev `socket.io-client`) and websocket bootstrap (`RentokIoAdapter`, `configureWebSockets(app)` in `bootstrap.ts`/`main.ts`; CORS, graceful dispose, disabled Redis for OpenAPI export/unmanaged test servers)
+- [x] Gateway auth: JWT handshake from `auth.token` or `Authorization: Bearer` using the shared HTTP verifier, DB suspension check (`ACCOUNT_SUSPENDED` 403), auto-join `user:{id}`, invalid/expired tokens rejected
+- [x] `/chat` namespace: `conversation:join { conversationId }` with DB participation authorization + ack shapes; `typing:start`/`typing:stop` re-check participation and relay to room excluding sender; `message:new`/`message:read` broadcast via bridge
+- [x] `/applications` and `/notifications` namespaces: authenticated `user:{id}` rooms; `RealtimeBridgeService` subscribes to Redis `rentok:realtime:events`, validates events and uses `.local` room fan-out so each instance delivers once through the adapter
+- [x] REST notifications: `GET /notifications` (cursor `(created_at DESC, id DESC)`, strict-boolean `?unread=true`, `?after=<id>` ascending resync, conflict/invalid anchor errors), `GET /notifications/unread-count`, `POST /notifications/:id/read`, `POST /notifications/read-all`, `GET /notifications/preferences`, `PATCH /notifications/preferences`, `POST /notifications/device-tokens` (upsert, 201/200), `DELETE /notifications/device-tokens/:token` (204 owner-scoped)
+- [x] Preferences/defaults contract (`{ defaults, types: { "<type>": { in_app, push } } }`, partial upsert with field-level validation codes `unknown_type`/`invalid_type`/`unknown_field`/`empty`, no-op `types:{}`)
+- [x] Push dispatch: BullMQ `push` queue + worker re-checks preferences, FCM HTTP v1 driver (`FCM_SERVICE_ACCOUNT_JSON`, RS256 OAuth token cache) + log driver fallback, invalid token cleanup scoped to user; `NotificationsService.deliver` wired into all notification producers (enqueue disabled in tests/export)
+- [x] Tests: `test/notifications.int-spec.ts` (11 tests), `test/realtime.int-spec.ts` (5 tests: multi-client/unauthorized join, typing/read/message broadcasts, room isolation, applications fan-out, reconnect REST resync, suspension handshake rejection); push unit specs (`push.types.spec.ts`, `fcm-push.driver.spec.ts`, `push-queue.service.spec.ts`) + preference helper tests; no schema migration required
+- [x] Docs updated (`docs/api/specification.md` §10/§13/§17, `docs/runbook.md` §5/§6.2/§6.4, `docs/architecture/overview.md` §8–§10, `docs/roadmap.md` Phase 6), OpenAPI regenerated + `check-openapi.sh` passed, DTO schema name collision fixed (`NotificationDeliveryPreferencesDto`)
+- [x] Verification: typecheck clean, full lint clean, 24 unit suites / 142 tests, 10 integration suites / 131 tests, `nest build` clean, compiled smoke passed (`/health/ready`, OpenAPI notification routes, unauthenticated notifications 401, bridge/worker/schedulers logged)
+- [x] Phase 6 committed (`3202017` deps, `25a1155` notifications REST + push, `c9156f7` realtime gateways, `22fb9d6` DTO schema fix) and pushed to `RentTok-v2`
+- [ ] Approval to proceed to Phase 7
 
 ## Phase 7 — Rent records, trust & moderation — pending
 

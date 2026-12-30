@@ -58,7 +58,9 @@ No application code written. No repository scaffolding yet.
 
 **Exit criteria:** critical scenario 4 (document access) tested; dual-confirmation gating tested; conflicting activation concurrency retested at tenancy layer; lifecycle e2e test; audit log of term changes.
 
-## Phase 6 — Messaging, realtime & notifications
+## Phase 6 — Messaging, realtime & notifications — **COMPLETE (awaiting approval)**
+
+**Delivered:** notification REST API (`GET /notifications` cursor + unread + `after` resync, unread count, mark-read/read-all, preference defaults + validated partial PATCH, device-token upsert/delete), post-commit `NotificationsService.deliver` wired into all notification producers, BullMQ `push` queue with FCM HTTP v1 + log drivers, preference re-check and invalid-token cleanup, socket JWT handshake auth with suspension rejection, `/chat`, `/applications` and `/notifications` Socket.IO namespaces with DB-backed conversation/typing authorization, Redis adapter + `RealtimeBridgeService` channel fan-out, reconnect/REST resync support, and notification/realtime integration + push unit tests. Deferred/flagged: FCM cloud delivery not exercised locally; Dart client regeneration still unavailable.
 
 **Scope:** Socket.IO gateways `/chat`, `/applications`, `/notifications` with JWT handshake, Redis adapter, server-side room authorization, typing indicators, read receipt broadcast, reconnect resync support, persistence-before-broadcast; notifications module (list, read, read-all, unread count, preferences, device tokens), FCM driver (prod) + log driver (dev) through BullMQ `push` queue; report endpoints (create/list own) since they depend on notifications little — moved to Phase 7 per spec.
 
