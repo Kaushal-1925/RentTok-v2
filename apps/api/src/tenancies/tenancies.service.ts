@@ -29,6 +29,7 @@ import {
   isPdf,
 } from './agreement-validation';
 import type {
+  AdminResolveTenancyDto,
   AdminTenanciesQueryDto,
   ContactDto,
   RentRecordSummaryDto,
@@ -134,6 +135,8 @@ function toTenancyDto(storage: StorageService, tenancy: TenancyListRecord): Tena
     activated_at: tenancy.activatedAt ? tenancy.activatedAt.toISOString() : null,
     terminated_at: tenancy.terminatedAt ? tenancy.terminatedAt.toISOString() : null,
     termination_reason: tenancy.terminationReason,
+    disputed_at: tenancy.disputedAt ? tenancy.disputedAt.toISOString() : null,
+    dispute_reason: tenancy.disputeReason,
     created_at: tenancy.createdAt.toISOString(),
     updated_at: tenancy.updatedAt.toISOString(),
   };
@@ -746,6 +749,211 @@ export class TenanciesService {
     );
   }
 
+  async adminDispute(
+    user: AuthenticatedUser,
+    id: string,
+    reasonInput: string,
+    requestId?: string,
+  ): Promise<TenancyDetailDto> {
+    await this.assertAdmin(user.userId);
+    const reason = reasonInput.trim();
+    const outcome = await this.withAdminLockedTenancy(id, async (tx, current) => {
+      if (current.tenancyStatus !== 'active' && current.tenancyStatus !== 'completed') {
+        throw invalidTenancyTransition(current.tenancyStatus, 'dispute');
+      }
+      const now = new Date();
+      const previousStatus = current.tenancyStatus;
+      const updated = await tx.tenancy.update({
+        where: { id },
+        data: {
+          tenancyStatus: 'disputed',
+          disputedAt: now,
+          disputeReason: reason,
+        },
+        include: TENANCY_DETAIL_INCLUDE,
+      });
+      const notifications: Notification[] = [];
+      for (const recipientId of [updated.tenantId, updated.landlordId]) {
+        const notification = await this.notifications.create(
+          {
+            userId: recipientId,
+            type: 'tenancy_updated',
+            title: 'Tenancy disputed',
+            body: `${updated.listing.title}: an administrator opened a dispute on this tenancy`,
+            payload: {
+              tenancy_id: updated.id,
+              listing_id: updated.listingId,
+              application_id: updated.applicationId,
+              unit_id: updated.unitId,
+              status: updated.tenancyStatus,
+              previous_status: previousStatus,
+              reason,
+            },
+          },
+          tx,
+        );
+        if (notification !== null) {
+          notifications.push(notification);
+        }
+      }
+      await this.audit.record(
+        {
+          actorId: user.userId,
+          action: 'tenancy.disputed',
+          resourceType: 'tenancy',
+          resourceId: updated.id,
+          metadata: {
+            listing_id: updated.listingId,
+            unit_id: updated.unitId,
+            application_id: updated.applicationId,
+            previous_status: previousStatus,
+            status: updated.tenancyStatus,
+            reason,
+          },
+          requestId,
+        },
+        tx,
+      );
+      return { tenancy: updated, notifications };
+    });
+
+    const detail = await this.toDetail(outcome.tenancy, user.userId);
+    this.realtime.tenancyUpdated(toTenancyDto(this.storage, outcome.tenancy), [
+      outcome.tenancy.tenantId,
+      outcome.tenancy.landlordId,
+    ]);
+    for (const notification of outcome.notifications) {
+      this.notifications.deliver(notification);
+    }
+    return detail;
+  }
+
+  async adminResolve(
+    user: AuthenticatedUser,
+    id: string,
+    dto: AdminResolveTenancyDto,
+    requestId?: string,
+  ): Promise<TenancyDetailDto> {
+    await this.assertAdmin(user.userId);
+    const note = normalizeOptionalText(dto.note);
+    const outcome = await this.withAdminLockedTenancy(id, async (tx, current) => {
+      if (current.tenancyStatus !== 'disputed') {
+        throw invalidTenancyTransition(current.tenancyStatus, 'resolve');
+      }
+      const now = new Date();
+      const today = startOfUtcDay(now);
+      let listingStatusChange: ListingStatusChange | null = null;
+      let updated: TenancyDetailRecord;
+
+      if (dto.status === 'active') {
+        const conflict = await tx.tenancy.findFirst({
+          where: {
+            unitId: current.unitId,
+            id: { not: current.id },
+            tenancyStatus: { in: ['pending_agreement', 'active'] },
+            ...(current.endDate !== null ? { startDate: { lte: current.endDate } } : {}),
+            OR: [{ endDate: null }, { endDate: { gte: current.startDate } }],
+          },
+          select: { id: true },
+        });
+        if (conflict) {
+          throw tenancyConflictError('start_date');
+        }
+        updated = await tx.tenancy.update({
+          where: { id },
+          data: { tenancyStatus: 'active' },
+          include: TENANCY_DETAIL_INCLUDE,
+        });
+        listingStatusChange = await this.markListingRentedIfUnavailable(tx, updated.listingId, today);
+      } else if (dto.status === 'completed') {
+        const completedEndDate = resolveCompletedEndDate(current.endDate, now);
+        updated = await tx.tenancy.update({
+          where: { id },
+          data: {
+            tenancyStatus: 'completed',
+            endDate: completedEndDate,
+          },
+          include: TENANCY_DETAIL_INCLUDE,
+        });
+        listingStatusChange = await this.releaseListingIfAvailable(tx, updated.listingId, today);
+      } else {
+        updated = await tx.tenancy.update({
+          where: { id },
+          data: {
+            tenancyStatus: 'terminated',
+            terminatedAt: now,
+            ...(note !== null ? { terminationReason: note } : {}),
+          },
+          include: TENANCY_DETAIL_INCLUDE,
+        });
+        listingStatusChange = await this.releaseListingIfAvailable(tx, updated.listingId, today);
+      }
+
+      const notifications: Notification[] = [];
+      const title =
+        dto.status === 'active'
+          ? 'Dispute resolved'
+          : dto.status === 'completed'
+            ? 'Tenancy completed'
+            : 'Tenancy terminated';
+      for (const recipientId of [updated.tenantId, updated.landlordId]) {
+        const notification = await this.notifications.create(
+          {
+            userId: recipientId,
+            type: 'tenancy_updated',
+            title,
+            body: `${updated.listing.title}: the tenancy dispute was resolved (status: ${updated.tenancyStatus})`,
+            payload: {
+              tenancy_id: updated.id,
+              listing_id: updated.listingId,
+              application_id: updated.applicationId,
+              unit_id: updated.unitId,
+              status: updated.tenancyStatus,
+              previous_status: 'disputed',
+              ...(note !== null ? { note } : {}),
+            },
+          },
+          tx,
+        );
+        if (notification !== null) {
+          notifications.push(notification);
+        }
+      }
+      await this.audit.record(
+        {
+          actorId: user.userId,
+          action: 'tenancy.resolved',
+          resourceType: 'tenancy',
+          resourceId: updated.id,
+          metadata: {
+            listing_id: updated.listingId,
+            unit_id: updated.unitId,
+            application_id: updated.applicationId,
+            previous_status: 'disputed',
+            status: updated.tenancyStatus,
+            dispute_reason: current.disputeReason,
+            disputed_at: current.disputedAt ? current.disputedAt.toISOString() : null,
+            ...(note !== null ? { note } : {}),
+            listing_status_change: listingStatusChange,
+          },
+          requestId,
+        },
+        tx,
+      );
+      return { tenancy: updated, notifications };
+    });
+
+    const detail = await this.toDetail(outcome.tenancy, user.userId);
+    this.realtime.tenancyUpdated(toTenancyDto(this.storage, outcome.tenancy), [
+      outcome.tenancy.tenantId,
+      outcome.tenancy.landlordId,
+    ]);
+    for (const notification of outcome.notifications) {
+      this.notifications.deliver(notification);
+    }
+    return detail;
+  }
+
   async expireUnconfirmedTenancies(now: Date = new Date()): Promise<number> {
     const ttlDays = this.config.tenancyConfirmationTtlDays;
     const cutoff = confirmationExpiryCutoff(now, ttlDays);
@@ -1188,6 +1396,33 @@ export class TenanciesService {
           throw AppException.notFound('Tenancy not found');
         }
         return handler(tx, current, role);
+      },
+      { maxWait: 10_000, timeout: 20_000 },
+    );
+  }
+
+  private async withAdminLockedTenancy<T>(
+    id: string,
+    handler: (tx: Prisma.TransactionClient, current: TenancyDetailRecord) => Promise<T>,
+  ): Promise<T> {
+    const snapshot = await this.prisma.tenancy.findUnique({
+      where: { id },
+      select: { id: true, unitId: true },
+    });
+    if (!snapshot) {
+      throw AppException.notFound('Tenancy not found');
+    }
+    return this.prisma.$transaction(
+      async (tx) => {
+        await this.lockUnitAndTenancy(tx, snapshot.unitId, id);
+        const current = await tx.tenancy.findUnique({
+          where: { id },
+          include: TENANCY_DETAIL_INCLUDE,
+        });
+        if (!current) {
+          throw AppException.notFound('Tenancy not found');
+        }
+        return handler(tx, current);
       },
       { maxWait: 10_000, timeout: 20_000 },
     );

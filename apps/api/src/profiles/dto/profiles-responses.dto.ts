@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import type { AccountStatus, UserRole, VerificationStatus } from '@prisma/client';
+import type { AccountStatus, UserRole, VerificationDocumentType, VerificationStatus } from '@prisma/client';
 
 export class NotificationPreferencesDto {
   @ApiProperty({ type: Object, description: 'Per-category notification preferences (defaults applied client-side)' })
@@ -27,6 +27,21 @@ export class MyProfileDetailsDto {
 
   @ApiProperty({ enum: ['unverified', 'pending', 'verified', 'rejected'] })
   verification_status: VerificationStatus;
+
+  @ApiProperty({ enum: ['aadhaar', 'pan', 'passport', 'driving_license'], nullable: true })
+  verification_document_type: VerificationDocumentType | null;
+
+  @ApiProperty({ nullable: true, type: String, description: 'Only the last 4 document characters are stored' })
+  verification_document_last4: string | null;
+
+  @ApiProperty({ nullable: true, type: String, format: 'date-time' })
+  verification_submitted_at: string | null;
+
+  @ApiProperty({ nullable: true, type: String, format: 'date-time' })
+  verification_reviewed_at: string | null;
+
+  @ApiProperty({ nullable: true, type: String })
+  verification_review_note: string | null;
 
   @ApiProperty({ type: String, format: 'date-time' })
   created_at: string;

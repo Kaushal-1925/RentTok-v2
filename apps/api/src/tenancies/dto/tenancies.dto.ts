@@ -8,6 +8,7 @@ import {
   IsString,
   Length,
   Matches,
+  MaxLength,
   Max,
   Min,
   ValidateIf,
@@ -55,6 +56,22 @@ export class AdminTenanciesQueryDto extends PaginationQueryDto {
   @IsOptional()
   @IsIn(TENANCY_STATUSES)
   status?: TenancyStatus;
+}
+
+export class AdminResolveTenancyDto {
+  @ApiProperty({
+    enum: ['active', 'completed', 'terminated'],
+    description: 'Status to restore/close the disputed tenancy with',
+  })
+  @IsIn(['active', 'completed', 'terminated'])
+  status: 'active' | 'completed' | 'terminated';
+
+  @ApiPropertyOptional({ maxLength: 1000, description: 'Optional admin resolution note recorded in the audit log' })
+  @IsOptional()
+  @Transform(trimString)
+  @IsString()
+  @MaxLength(1000)
+  note?: string;
 }
 
 export class UpdateTenancyDto {
@@ -191,6 +208,12 @@ export class TenancyDto {
 
   @ApiProperty({ nullable: true, type: String })
   termination_reason: string | null;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true, description: 'Set when an admin opens a dispute' })
+  disputed_at: string | null;
+
+  @ApiProperty({ nullable: true, type: String, description: 'Reason recorded when an admin opened the dispute' })
+  dispute_reason: string | null;
 
   @ApiProperty({ type: String, format: 'date-time' })
   created_at: string;

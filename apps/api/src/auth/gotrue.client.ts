@@ -188,4 +188,16 @@ export class GotrueClient {
   async deleteUser(authUserId: string): Promise<void> {
     await this.send('DELETE', `/admin/users/${encodeURIComponent(authUserId)}`, { admin: true });
   }
+
+  /** Revokes all sessions for the GoTrue user; a missing GoTrue identity is treated as already logged out. */
+  async adminLogoutUser(authUserId: string): Promise<void> {
+    try {
+      await this.send('POST', `/admin/users/${encodeURIComponent(authUserId)}/logout`, { admin: true });
+    } catch (error) {
+      if (error instanceof GotrueError && error.status === 404) {
+        return;
+      }
+      throw error;
+    }
+  }
 }
