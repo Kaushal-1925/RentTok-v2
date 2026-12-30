@@ -456,7 +456,7 @@ export class VisitsService {
   private emitVisitUpdated(visit: VisitDetailRecord, notification: Notification | null): void {
     this.realtime.visitUpdated(toVisitDto(this.storage, visit), [visit.tenantId, visit.landlordId]);
     if (notification !== null) {
-      this.realtime.notificationNew(notification);
+      this.notifications.deliver(notification);
     }
   }
 }

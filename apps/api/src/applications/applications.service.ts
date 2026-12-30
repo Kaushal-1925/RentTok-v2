@@ -306,7 +306,7 @@ export class ApplicationsService {
 
     this.realtime.applicationCreated(toApplicationDto(this.storage, created), created.landlordId);
     if (notification !== null) {
-      this.realtime.notificationNew(notification);
+      this.notifications.deliver(notification);
     }
     return toApplicationDetailDto(this.storage, created, user.userId);
   }
@@ -702,7 +702,7 @@ export class ApplicationsService {
     this.realtime.applicationUpdated(applicationSummary, participantIds, outcome.tenancy.id);
     this.realtime.tenancyUpdated(tenancyDto, participantIds);
     for (const row of outcome.notifications) {
-      this.realtime.notificationNew(row);
+      this.notifications.deliver(row);
     }
     return { application: applicationDto, tenancy: tenancyDto };
   }
@@ -903,7 +903,7 @@ export class ApplicationsService {
       application.landlordId,
     ]);
     if (notification !== null) {
-      this.realtime.notificationNew(notification);
+      this.notifications.deliver(notification);
     }
   }
 }

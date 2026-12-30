@@ -101,6 +101,11 @@ export class AppConfigService {
     return this.env.SUPABASE_URL;
   }
 
+  get fcmServiceAccountJson(): string | undefined {
+    const raw = this.env.FCM_SERVICE_ACCOUNT_JSON;
+    return raw !== undefined && raw.trim() !== '' ? raw : undefined;
+  }
+
   get applicationValidityDays(): number {
     return this.env.APPLICATION_VALIDITY_DAYS;
   }

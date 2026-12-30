@@ -240,7 +240,7 @@ export class ConversationsService {
         this.realtime.messageNew(toMessageDto(outcome.message), outcome.conversation.id);
       }
       if (outcome.notification !== null) {
-        this.realtime.notificationNew(outcome.notification);
+        this.notifications.deliver(outcome.notification);
       }
       return { created: true, conversation: conversationDto };
     } catch (error) {
@@ -407,7 +407,7 @@ export class ConversationsService {
     const messageDto = toMessageDto(outcome.message);
     this.realtime.messageNew(messageDto, conversationId);
     if (outcome.notification !== null) {
-      this.realtime.notificationNew(outcome.notification);
+      this.notifications.deliver(outcome.notification);
     }
     return messageDto;
   }

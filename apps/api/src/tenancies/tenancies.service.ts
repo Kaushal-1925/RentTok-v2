@@ -296,7 +296,7 @@ export class TenanciesService {
         outcome.tenancy.landlordId,
       ]);
       for (const notification of outcome.notifications) {
-        this.realtime.notificationNew(notification);
+        this.notifications.deliver(notification);
       }
     }
     return detail;
@@ -543,7 +543,7 @@ export class TenanciesService {
       outcome.tenancy.landlordId,
     ]);
     for (const notification of outcome.notifications) {
-      this.realtime.notificationNew(notification);
+      this.notifications.deliver(notification);
     }
     return detail;
   }
@@ -630,7 +630,7 @@ export class TenanciesService {
       outcome.tenancy.landlordId,
     ]);
     for (const notification of outcome.notifications) {
-      this.realtime.notificationNew(notification);
+      this.notifications.deliver(notification);
     }
     return detail;
   }
@@ -711,7 +711,7 @@ export class TenanciesService {
       outcome.tenancy.landlordId,
     ]);
     for (const notification of outcome.notifications) {
-      this.realtime.notificationNew(notification);
+      this.notifications.deliver(notification);
     }
     return detail;
   }
@@ -847,7 +847,7 @@ export class TenanciesService {
     for (const event of outcome.events) {
       this.realtime.tenancyUpdated(event.tenancy, event.participantIds);
       for (const notification of event.notifications) {
-        this.realtime.notificationNew(notification);
+        this.notifications.deliver(notification);
       }
     }
     return outcome.expiredCount;
