@@ -631,6 +631,66 @@
         ]
       }
     },
+    "/api/v1/profiles/me/verification": {
+      "post": {
+        "operationId": "ProfilesController_submitVerification",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "document_type",
+                  "document"
+                ],
+                "properties": {
+                  "document_type": {
+                    "type": "string",
+                    "enum": [
+                      "aadhaar",
+                      "pan",
+                      "passport",
+                      "driving_license"
+                    ]
+                  },
+                  "document_number": {
+                    "type": "string",
+                    "description": "Optional; only the last 4 alphanumeric characters are retained"
+                  },
+                  "document": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyProfileDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Submit or resubmit an identity document for admin verification (PDF/JPG/PNG, max 15 MB)",
+        "tags": [
+          "profiles"
+        ]
+      }
+    },
     "/api/v1/profiles/{id}": {
       "get": {
         "operationId": "ProfilesController_getPublicProfile",
@@ -2563,6 +2623,601 @@
         ]
       }
     },
+    "/api/v1/tenancies/{id}/rent-records": {
+      "post": {
+        "description": "Accepts JSON or multipart/form-data with an optional PDF/JPG/PNG `receipt` file (max 15 MB). The record starts as `reported`; Rentok never collects or verifies payments.",
+        "operationId": "RentRecordsController_create",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Tenancy id",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RentRecordCreateBodyDto"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/RentRecordCreateBodyDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RentRecordDetailDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND — unknown tenancy or caller is not a participant"
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Report a rent payment for an active/completed tenancy (self-reported, never verified)",
+        "tags": [
+          "rent-records"
+        ]
+      },
+      "get": {
+        "operationId": "RentRecordsController_list",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Tenancy id",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "Opaque cursor returned as `meta.next_cursor`",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "reported",
+                "acknowledged",
+                "disputed",
+                "cancelled"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cursor-paginated rent records inside { data, meta }",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RentRecordDto"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND — unknown tenancy or caller is not a participant"
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "List rent records for a tenancy (participants only), newest rental period first",
+        "tags": [
+          "rent-records"
+        ]
+      }
+    },
+    "/api/v1/rent-records/{id}": {
+      "get": {
+        "operationId": "RentRecordsController_getOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RentRecordDetailDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND — unknown record or caller is not a tenancy participant"
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Rent record detail with a short-lived signed receipt URL",
+        "tags": [
+          "rent-records"
+        ]
+      }
+    },
+    "/api/v1/rent-records/{id}/acknowledge": {
+      "post": {
+        "operationId": "RentRecordsController_acknowledge",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RentRecordDetailDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND — unknown record or caller is not a tenancy participant"
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Acknowledge a reported/disputed record as the other tenancy participant (never the reporter)",
+        "tags": [
+          "rent-records"
+        ]
+      }
+    },
+    "/api/v1/rent-records/{id}/dispute": {
+      "post": {
+        "operationId": "RentRecordsController_dispute",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DisputeRentRecordDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RentRecordDetailDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND — unknown record or caller is not a tenancy participant"
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Dispute a reported record with a required note as the other tenancy participant",
+        "tags": [
+          "rent-records"
+        ]
+      }
+    },
+    "/api/v1/rent-records/{id}/correct": {
+      "post": {
+        "operationId": "RentRecordsController_correct",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RentRecordCorrectBodyDto"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/RentRecordCorrectBodyDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RentRecordDetailDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND — unknown record or caller is not a tenancy participant"
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Correct a record as its original reporter: cancels the original and creates a linked replacement",
+        "tags": [
+          "rent-records"
+        ]
+      }
+    },
+    "/api/v1/reviews": {
+      "post": {
+        "operationId": "ReviewsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateReviewDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_ERROR"
+          },
+          "404": {
+            "description": "NOT_FOUND — unknown tenancy or caller is not a participant"
+          },
+          "409": {
+            "description": "DUPLICATE_REVIEW — one review per participant per tenancy"
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Review the other party of a completed tenancy (reviewee derived server-side)",
+        "tags": [
+          "reviews"
+        ]
+      }
+    },
+    "/api/v1/listings/{id}/reviews": {
+      "get": {
+        "operationId": "ReviewsController_listForListing",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Listing id",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "Opaque cursor returned as `meta.next_cursor`",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cursor-paginated reviews inside { data, meta }",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ReviewDto"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND — unknown or non-public listing"
+          }
+        },
+        "summary": "Public reviews received by the listing's landlord, newest first",
+        "tags": [
+          "reviews"
+        ]
+      }
+    },
+    "/api/v1/users/{id}/reviews": {
+      "get": {
+        "operationId": "ReviewsController_listForUser",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "User id whose received reviews to list",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "Opaque cursor returned as `meta.next_cursor`",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cursor-paginated reviews inside { data, meta }",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ReviewDto"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND — unknown or inactive user"
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Reviews received by a user (rental history reputation), newest first",
+        "tags": [
+          "reviews"
+        ]
+      }
+    },
+    "/api/v1/reports": {
+      "post": {
+        "operationId": "ReportsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateReportDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_ERROR"
+          },
+          "404": {
+            "description": "Target listing or user not found"
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Report a listing and/or user for moderation review",
+        "tags": [
+          "reports"
+        ]
+      }
+    },
+    "/api/v1/reports/me": {
+      "get": {
+        "operationId": "ReportsController_listMine",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "Opaque cursor returned as `meta.next_cursor`",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "open",
+                "under_review",
+                "resolved",
+                "dismissed"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cursor-paginated reports inside { data, meta }",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ReportDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Caller's submitted reports, newest first",
+        "tags": [
+          "reports"
+        ]
+      }
+    },
     "/api/v1/conversations": {
       "get": {
         "operationId": "ConversationsController_list",
@@ -2817,6 +3472,634 @@
         "summary": "Mark the counterpart's messages as read (optionally up to a message id)",
         "tags": [
           "conversations"
+        ]
+      }
+    },
+    "/api/v1/admin/users": {
+      "get": {
+        "operationId": "AdminController_listUsers",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "Opaque cursor returned as `meta.next_cursor`",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "role",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "tenant",
+                "landlord",
+                "both",
+                "admin"
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "active",
+                "suspended",
+                "deleted"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Matches email, phone or profile full name",
+            "schema": {
+              "maxLength": 120,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cursor-paginated admin user DTOs inside { data, meta }",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AdminUserDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "List users with role/status/search filters, newest first",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/users/{id}": {
+      "get": {
+        "operationId": "AdminController_getUser",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUserDetailDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Get an admin user detail with recent audit entries",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/users/{id}/suspend": {
+      "post": {
+        "operationId": "AdminController_suspendUser",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminReasonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUserDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Suspend a tenant/landlord account, revoke GoTrue sessions and notify the user",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/users/{id}/reactivate": {
+      "post": {
+        "operationId": "AdminController_reactivateUser",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUserDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Reactivate a suspended tenant/landlord account",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/users/{id}/role": {
+      "post": {
+        "operationId": "AdminController_changeUserRole",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateUserRoleDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUserDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Change a tenant/landlord/both role (never admin) and notify the user",
+        "tags": [
+          "admin"
+        ]
+      },
+      "patch": {
+        "operationId": "AdminController_updateUserRole",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateUserRoleDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUserDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Alias of POST /admin/users/:id/role",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/stats": {
+      "get": {
+        "operationId": "AdminController_getStats",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminStatsDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Platform-wide counters for the admin dashboard",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/audit-logs": {
+      "get": {
+        "operationId": "AdminController_listAuditLogs",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "Opaque cursor returned as `meta.next_cursor`",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "actor_id",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "resource_type",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 60,
+              "type": "string"
+            }
+          },
+          {
+            "name": "resource_id",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 120,
+              "type": "string"
+            }
+          },
+          {
+            "name": "action",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "description": "Inclusive lower bound on created_at",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "description": "Inclusive upper bound on created_at",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cursor-paginated audit log DTOs inside { data, meta }",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AdminAuditLogDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "List audit log entries with actor/resource/action/date filters, newest first",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/verifications": {
+      "get": {
+        "operationId": "AdminController_listVerifications",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "Opaque cursor returned as `meta.next_cursor`",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cursor-paginated pending verification items inside { data, meta }",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AdminVerificationDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Pending identity verification queue, oldest submission first, with 300s signed document URLs",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/verifications/{userId}/review": {
+      "post": {
+        "operationId": "AdminController_reviewVerification",
+        "parameters": [
+          {
+            "name": "userId",
+            "required": true,
+            "in": "path",
+            "description": "Target user id",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewVerificationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminVerificationDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Approve or reject a pending private identity document and notify the user",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/tenancies/{id}/dispute": {
+      "post": {
+        "operationId": "AdminController_disputeTenancy",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminReasonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenancyDetailDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Open a dispute on an active or completed tenancy with a required reason",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/tenancies/{id}/resolve": {
+      "post": {
+        "operationId": "AdminController_resolveTenancy",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminResolveTenancyDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenancyDetailDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Resolve a disputed tenancy to active, completed or terminated",
+        "tags": [
+          "admin"
         ]
       }
     },
@@ -3101,6 +4384,134 @@
           }
         ],
         "summary": "Admin archive of any non-archived listing with a required reason",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/reports": {
+      "get": {
+        "operationId": "AdminController_listReports",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "Opaque cursor returned as `meta.next_cursor`",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "open",
+                "under_review",
+                "resolved",
+                "dismissed"
+              ]
+            }
+          },
+          {
+            "name": "reason",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "fraud",
+                "spam",
+                "misleading",
+                "harassment",
+                "inappropriate",
+                "other"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cursor-paginated admin report DTOs inside { data, meta }",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AdminReportDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Moderation report queue (filter by status/reason), newest first",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/reports/{id}": {
+      "patch": {
+        "operationId": "AdminController_updateReport",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateReportDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminReportDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "supabase-jwt": []
+          }
+        ],
+        "summary": "Triage a report: open -> under_review -> resolved | dismissed with an action note",
         "tags": [
           "admin"
         ]
@@ -3695,6 +5106,35 @@
               "rejected"
             ]
           },
+          "verification_document_type": {
+            "type": "string",
+            "enum": [
+              "aadhaar",
+              "pan",
+              "passport",
+              "driving_license"
+            ],
+            "nullable": true
+          },
+          "verification_document_last4": {
+            "type": "string",
+            "nullable": true,
+            "description": "Only the last 4 document characters are stored"
+          },
+          "verification_submitted_at": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "verification_reviewed_at": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "verification_review_note": {
+            "type": "string",
+            "nullable": true
+          },
           "created_at": {
             "type": "string",
             "format": "date-time"
@@ -3711,6 +5151,11 @@
           "phone_verified",
           "email_verified",
           "verification_status",
+          "verification_document_type",
+          "verification_document_last4",
+          "verification_submitted_at",
+          "verification_reviewed_at",
+          "verification_review_note",
           "created_at",
           "updated_at"
         ]
@@ -6341,6 +7786,17 @@
             "type": "string",
             "nullable": true
           },
+          "disputed_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Set when an admin opens a dispute"
+          },
+          "dispute_reason": {
+            "type": "string",
+            "nullable": true,
+            "description": "Reason recorded when an admin opened the dispute"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time"
@@ -6373,6 +7829,8 @@
           "activated_at",
           "terminated_at",
           "termination_reason",
+          "disputed_at",
+          "dispute_reason",
           "created_at",
           "updated_at"
         ]
@@ -6572,6 +8030,17 @@
             "type": "string",
             "nullable": true
           },
+          "disputed_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Set when an admin opens a dispute"
+          },
+          "dispute_reason": {
+            "type": "string",
+            "nullable": true,
+            "description": "Reason recorded when an admin opened the dispute"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time"
@@ -6655,6 +8124,8 @@
           "activated_at",
           "terminated_at",
           "termination_reason",
+          "disputed_at",
+          "dispute_reason",
           "created_at",
           "updated_at",
           "exact_address",
@@ -6732,6 +8203,588 @@
         },
         "required": [
           "reason"
+        ]
+      },
+      "RentRecordCreateBodyDto": {
+        "type": "object",
+        "properties": {
+          "amount_paise": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 1000000000000,
+            "description": "Amount in paise (positive integer)"
+          },
+          "rental_period_start": {
+            "type": "string",
+            "example": "2026-11-01",
+            "description": "Rental period start (YYYY-MM-DD)"
+          },
+          "rental_period_end": {
+            "type": "string",
+            "example": "2026-11-30",
+            "description": "Rental period end (YYYY-MM-DD, on/after start)"
+          },
+          "payment_date": {
+            "type": "string",
+            "example": "2026-11-05",
+            "description": "Date the payment was made (YYYY-MM-DD, not in the future)"
+          },
+          "payment_method": {
+            "type": "string",
+            "enum": [
+              "upi",
+              "bank_transfer",
+              "cash",
+              "cheque",
+              "other"
+            ]
+          },
+          "transaction_reference": {
+            "type": "string",
+            "maxLength": 120,
+            "description": "UTR / cheque / reference number"
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "receipt": {
+            "type": "string",
+            "format": "binary",
+            "description": "Optional PDF/JPG/PNG receipt (max 15 MB)"
+          }
+        },
+        "required": [
+          "amount_paise",
+          "rental_period_start",
+          "rental_period_end",
+          "payment_date",
+          "payment_method"
+        ]
+      },
+      "RentRecordDetailDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenancy_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amount_paise": {
+            "type": "number",
+            "description": "Reported amount in paise"
+          },
+          "currency": {
+            "type": "string",
+            "example": "INR"
+          },
+          "rental_period_start": {
+            "type": "string",
+            "example": "2026-11-01"
+          },
+          "rental_period_end": {
+            "type": "string",
+            "example": "2026-11-30"
+          },
+          "payment_date": {
+            "type": "string",
+            "example": "2026-11-05"
+          },
+          "payment_method": {
+            "type": "string",
+            "enum": [
+              "upi",
+              "bank_transfer",
+              "cash",
+              "cheque",
+              "other"
+            ]
+          },
+          "transaction_reference": {
+            "type": "string",
+            "nullable": true
+          },
+          "receipt_uploaded": {
+            "type": "boolean",
+            "description": "True when a receipt document is attached (document itself is not verified)"
+          },
+          "reported_by": {
+            "type": "string",
+            "format": "uuid",
+            "description": "User who self-reported this record"
+          },
+          "acknowledgement_status": {
+            "type": "string",
+            "enum": [
+              "reported",
+              "acknowledged",
+              "disputed",
+              "cancelled"
+            ]
+          },
+          "notes": {
+            "type": "string",
+            "nullable": true
+          },
+          "dispute_note": {
+            "type": "string",
+            "nullable": true
+          },
+          "acknowledged_by": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "acknowledged_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "replaces_record_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "disclaimer": {
+            "type": "string",
+            "example": "Rentok does not process, collect or guarantee rent payments. Payments happen directly between tenant and landlord. Records here are self-reported and are not independently verified.",
+            "description": "Mandatory self-reported/unverified disclaimer. Rentok never collects or verifies payments; no verified flag exists."
+          },
+          "receipt_url": {
+            "type": "string",
+            "nullable": true,
+            "description": "Short-lived signed URL (TTL 300 s) to the attached receipt, or null"
+          }
+        },
+        "required": [
+          "id",
+          "tenancy_id",
+          "amount_paise",
+          "currency",
+          "rental_period_start",
+          "rental_period_end",
+          "payment_date",
+          "payment_method",
+          "transaction_reference",
+          "receipt_uploaded",
+          "reported_by",
+          "acknowledgement_status",
+          "notes",
+          "dispute_note",
+          "acknowledged_by",
+          "acknowledged_at",
+          "replaces_record_id",
+          "created_at",
+          "updated_at",
+          "disclaimer",
+          "receipt_url"
+        ]
+      },
+      "RentRecordDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenancy_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amount_paise": {
+            "type": "number",
+            "description": "Reported amount in paise"
+          },
+          "currency": {
+            "type": "string",
+            "example": "INR"
+          },
+          "rental_period_start": {
+            "type": "string",
+            "example": "2026-11-01"
+          },
+          "rental_period_end": {
+            "type": "string",
+            "example": "2026-11-30"
+          },
+          "payment_date": {
+            "type": "string",
+            "example": "2026-11-05"
+          },
+          "payment_method": {
+            "type": "string",
+            "enum": [
+              "upi",
+              "bank_transfer",
+              "cash",
+              "cheque",
+              "other"
+            ]
+          },
+          "transaction_reference": {
+            "type": "string",
+            "nullable": true
+          },
+          "receipt_uploaded": {
+            "type": "boolean",
+            "description": "True when a receipt document is attached (document itself is not verified)"
+          },
+          "reported_by": {
+            "type": "string",
+            "format": "uuid",
+            "description": "User who self-reported this record"
+          },
+          "acknowledgement_status": {
+            "type": "string",
+            "enum": [
+              "reported",
+              "acknowledged",
+              "disputed",
+              "cancelled"
+            ]
+          },
+          "notes": {
+            "type": "string",
+            "nullable": true
+          },
+          "dispute_note": {
+            "type": "string",
+            "nullable": true
+          },
+          "acknowledged_by": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "acknowledged_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "replaces_record_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "disclaimer": {
+            "type": "string",
+            "example": "Rentok does not process, collect or guarantee rent payments. Payments happen directly between tenant and landlord. Records here are self-reported and are not independently verified.",
+            "description": "Mandatory self-reported/unverified disclaimer. Rentok never collects or verifies payments; no verified flag exists."
+          }
+        },
+        "required": [
+          "id",
+          "tenancy_id",
+          "amount_paise",
+          "currency",
+          "rental_period_start",
+          "rental_period_end",
+          "payment_date",
+          "payment_method",
+          "transaction_reference",
+          "receipt_uploaded",
+          "reported_by",
+          "acknowledgement_status",
+          "notes",
+          "dispute_note",
+          "acknowledged_by",
+          "acknowledged_at",
+          "replaces_record_id",
+          "created_at",
+          "updated_at",
+          "disclaimer"
+        ]
+      },
+      "DisputeRentRecordDto": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000,
+            "description": "Required reason for disputing the record"
+          }
+        },
+        "required": [
+          "note"
+        ]
+      },
+      "RentRecordCorrectBodyDto": {
+        "type": "object",
+        "properties": {
+          "amount_paise": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 1000000000000,
+            "description": "Amount in paise (positive integer)"
+          },
+          "rental_period_start": {
+            "type": "string",
+            "example": "2026-11-01",
+            "description": "Rental period start (YYYY-MM-DD)"
+          },
+          "rental_period_end": {
+            "type": "string",
+            "example": "2026-11-30",
+            "description": "Rental period end (YYYY-MM-DD, on/after start)"
+          },
+          "payment_date": {
+            "type": "string",
+            "example": "2026-11-05",
+            "description": "Date the payment was made (YYYY-MM-DD, not in the future)"
+          },
+          "payment_method": {
+            "type": "string",
+            "enum": [
+              "upi",
+              "bank_transfer",
+              "cash",
+              "cheque",
+              "other"
+            ]
+          },
+          "transaction_reference": {
+            "type": "string",
+            "maxLength": 120,
+            "description": "UTR / cheque / reference number"
+          },
+          "notes": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "description": "Required explanation for the correction"
+          },
+          "receipt": {
+            "type": "string",
+            "format": "binary",
+            "description": "Optional replacement PDF/JPG/PNG receipt"
+          }
+        },
+        "required": [
+          "amount_paise",
+          "rental_period_start",
+          "rental_period_end",
+          "payment_date",
+          "payment_method",
+          "notes"
+        ]
+      },
+      "CreateReviewDto": {
+        "type": "object",
+        "properties": {
+          "tenancy_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Completed tenancy being reviewed"
+          },
+          "rating": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 5
+          },
+          "comment": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "tenancy_id",
+          "rating"
+        ]
+      },
+      "ReviewerCardDto": {
+        "type": "object",
+        "properties": {
+          "display_name": {
+            "type": "string",
+            "description": "Shortened public name (first name + last initial)"
+          },
+          "avatar_url": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "display_name",
+          "avatar_url"
+        ]
+      },
+      "ReviewDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenancy_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reviewee_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Server-derived tenancy counterparty who received the review"
+          },
+          "reviewer": {
+            "$ref": "#/components/schemas/ReviewerCardDto"
+          },
+          "rating": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 5
+          },
+          "comment": {
+            "type": "string",
+            "nullable": true
+          },
+          "tenancy_duration_months": {
+            "type": "number",
+            "description": "Completed tenancy duration in whole months (minimum 1)"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "tenancy_id",
+          "reviewee_id",
+          "reviewer",
+          "rating",
+          "comment",
+          "tenancy_duration_months",
+          "created_at"
+        ]
+      },
+      "CreateReportDto": {
+        "type": "object",
+        "properties": {
+          "listing_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Listing being reported (at least one target required)"
+          },
+          "reported_user_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "User being reported (at least one target required)"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "fraud",
+              "spam",
+              "misleading",
+              "harassment",
+              "inappropriate",
+              "other"
+            ]
+          },
+          "description": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "reason",
+          "description"
+        ]
+      },
+      "ReportDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reporter_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "listing_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "reported_user_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "fraud",
+              "spam",
+              "misleading",
+              "harassment",
+              "inappropriate",
+              "other"
+            ]
+          },
+          "description": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "under_review",
+              "resolved",
+              "dismissed"
+            ]
+          },
+          "resolution_note": {
+            "type": "string",
+            "nullable": true
+          },
+          "resolved_by": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "reporter_id",
+          "listing_id",
+          "reported_user_id",
+          "reason",
+          "description",
+          "status",
+          "resolution_note",
+          "resolved_by",
+          "created_at",
+          "updated_at"
         ]
       },
       "ConversationLastMessageDto": {
@@ -6874,6 +8927,306 @@
           "unread_count"
         ]
       },
+      "AdminUserProfileDto": {
+        "type": "object",
+        "properties": {
+          "full_name": {
+            "type": "string"
+          },
+          "avatar_url": {
+            "type": "string",
+            "nullable": true
+          },
+          "bio": {
+            "type": "string",
+            "nullable": true
+          },
+          "phone_verified": {
+            "type": "boolean"
+          },
+          "email_verified": {
+            "type": "boolean"
+          },
+          "verification_status": {
+            "type": "string",
+            "enum": [
+              "unverified",
+              "pending",
+              "verified",
+              "rejected"
+            ]
+          },
+          "verification_document_type": {
+            "type": "string",
+            "enum": [
+              "aadhaar",
+              "pan",
+              "passport",
+              "driving_license"
+            ],
+            "nullable": true
+          },
+          "verification_document_last4": {
+            "type": "string",
+            "nullable": true
+          },
+          "verification_submitted_at": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "verification_reviewed_at": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "verification_review_note": {
+            "type": "string",
+            "nullable": true
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "full_name",
+          "avatar_url",
+          "bio",
+          "phone_verified",
+          "email_verified",
+          "verification_status",
+          "verification_document_type",
+          "verification_document_last4",
+          "verification_submitted_at",
+          "verification_reviewed_at",
+          "verification_review_note",
+          "created_at",
+          "updated_at"
+        ]
+      },
+      "AdminUserDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "auth_user_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "GoTrue auth user id (admin support only)"
+          },
+          "email": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string",
+            "nullable": true
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "tenant",
+              "landlord",
+              "both",
+              "admin"
+            ]
+          },
+          "account_status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "suspended",
+              "deleted"
+            ]
+          },
+          "profile": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdminUserProfileDto"
+              }
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "auth_user_id",
+          "email",
+          "phone",
+          "role",
+          "account_status",
+          "profile",
+          "created_at",
+          "updated_at"
+        ]
+      },
+      "AdminAuditActorDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "full_name": {
+            "type": "string"
+          },
+          "avatar_url": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "full_name",
+          "avatar_url"
+        ]
+      },
+      "AdminAuditLogDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "actor_id": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "actor": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdminAuditActorDto"
+              }
+            ]
+          },
+          "action": {
+            "type": "string"
+          },
+          "resource_type": {
+            "type": "string"
+          },
+          "resource_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "metadata": {
+            "type": "object",
+            "nullable": true,
+            "additionalProperties": true
+          },
+          "request_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "actor_id",
+          "actor",
+          "action",
+          "resource_type",
+          "resource_id",
+          "metadata",
+          "request_id",
+          "created_at"
+        ]
+      },
+      "AdminUserDetailDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "auth_user_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "GoTrue auth user id (admin support only)"
+          },
+          "email": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string",
+            "nullable": true
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "tenant",
+              "landlord",
+              "both",
+              "admin"
+            ]
+          },
+          "account_status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "suspended",
+              "deleted"
+            ]
+          },
+          "profile": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdminUserProfileDto"
+              }
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "recent_audit_logs": {
+            "description": "Most recent 10 audit entries by or about this user",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminAuditLogDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "auth_user_id",
+          "email",
+          "phone",
+          "role",
+          "account_status",
+          "profile",
+          "created_at",
+          "updated_at",
+          "recent_audit_logs"
+        ]
+      },
       "AdminReasonDto": {
         "type": "object",
         "properties": {
@@ -6886,6 +9239,415 @@
         },
         "required": [
           "reason"
+        ]
+      },
+      "UpdateUserRoleDto": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "tenant",
+              "landlord",
+              "both"
+            ],
+            "description": "Admin role cannot be granted through the API"
+          }
+        },
+        "required": [
+          "role"
+        ]
+      },
+      "AdminUserCountsDto": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "number"
+          },
+          "active": {
+            "type": "number"
+          },
+          "suspended": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "total",
+          "active",
+          "suspended"
+        ]
+      },
+      "AdminListingCountsDto": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "number"
+          },
+          "active": {
+            "type": "number"
+          },
+          "pending_review": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "total",
+          "active",
+          "pending_review"
+        ]
+      },
+      "AdminApplicationStatusCountsDto": {
+        "type": "object",
+        "properties": {
+          "pending": {
+            "type": "number"
+          },
+          "under_review": {
+            "type": "number"
+          },
+          "accepted": {
+            "type": "number"
+          },
+          "rejected": {
+            "type": "number"
+          },
+          "withdrawn": {
+            "type": "number"
+          },
+          "expired": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "pending",
+          "under_review",
+          "accepted",
+          "rejected",
+          "withdrawn",
+          "expired"
+        ]
+      },
+      "AdminApplicationCountsDto": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "number"
+          },
+          "by_status": {
+            "$ref": "#/components/schemas/AdminApplicationStatusCountsDto"
+          }
+        },
+        "required": [
+          "total",
+          "by_status"
+        ]
+      },
+      "AdminTenancyCountsDto": {
+        "type": "object",
+        "properties": {
+          "active": {
+            "type": "number"
+          },
+          "completed": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "active",
+          "completed"
+        ]
+      },
+      "AdminReportCountsDto": {
+        "type": "object",
+        "properties": {
+          "open": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "open"
+        ]
+      },
+      "AdminStatsDto": {
+        "type": "object",
+        "properties": {
+          "users": {
+            "$ref": "#/components/schemas/AdminUserCountsDto"
+          },
+          "listings": {
+            "$ref": "#/components/schemas/AdminListingCountsDto"
+          },
+          "applications": {
+            "$ref": "#/components/schemas/AdminApplicationCountsDto"
+          },
+          "tenancies": {
+            "$ref": "#/components/schemas/AdminTenancyCountsDto"
+          },
+          "reports": {
+            "$ref": "#/components/schemas/AdminReportCountsDto"
+          },
+          "new_users_7d": {
+            "type": "number"
+          },
+          "new_listings_7d": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "users",
+          "listings",
+          "applications",
+          "tenancies",
+          "reports",
+          "new_users_7d",
+          "new_listings_7d"
+        ]
+      },
+      "AdminVerificationDto": {
+        "type": "object",
+        "properties": {
+          "user_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "email": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string",
+            "nullable": true
+          },
+          "full_name": {
+            "type": "string"
+          },
+          "avatar_url": {
+            "type": "string",
+            "nullable": true
+          },
+          "verification_status": {
+            "type": "string",
+            "enum": [
+              "unverified",
+              "pending",
+              "verified",
+              "rejected"
+            ]
+          },
+          "document_type": {
+            "type": "string",
+            "enum": [
+              "aadhaar",
+              "pan",
+              "passport",
+              "driving_license"
+            ],
+            "nullable": true
+          },
+          "document_last4": {
+            "type": "string",
+            "nullable": true,
+            "description": "Last 4 characters of the document number only"
+          },
+          "document_url": {
+            "type": "string",
+            "nullable": true,
+            "description": "Signed URL valid for 300 seconds"
+          },
+          "submitted_at": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "reviewed_at": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "review_note": {
+            "type": "string",
+            "nullable": true
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "user_id",
+          "email",
+          "phone",
+          "full_name",
+          "avatar_url",
+          "verification_status",
+          "document_type",
+          "document_last4",
+          "document_url",
+          "submitted_at",
+          "reviewed_at",
+          "review_note",
+          "created_at"
+        ]
+      },
+      "ReviewVerificationDto": {
+        "type": "object",
+        "properties": {
+          "decision": {
+            "type": "string",
+            "enum": [
+              "verified",
+              "rejected"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "decision"
+        ]
+      },
+      "AdminResolveTenancyDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "completed",
+              "terminated"
+            ],
+            "description": "Status to restore/close the disputed tenancy with"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 1000,
+            "description": "Optional admin resolution note recorded in the audit log"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "AdminReportDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reporter_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "listing_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "reported_user_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "fraud",
+              "spam",
+              "misleading",
+              "harassment",
+              "inappropriate",
+              "other"
+            ]
+          },
+          "description": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "under_review",
+              "resolved",
+              "dismissed"
+            ]
+          },
+          "resolution_note": {
+            "type": "string",
+            "nullable": true
+          },
+          "resolved_by": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reporter": {
+            "$ref": "#/components/schemas/UserCardDto"
+          },
+          "listing": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ListingSummaryDto"
+              }
+            ]
+          },
+          "reported_user": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/UserCardDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "reporter_id",
+          "listing_id",
+          "reported_user_id",
+          "reason",
+          "description",
+          "status",
+          "resolution_note",
+          "resolved_by",
+          "created_at",
+          "updated_at",
+          "reporter",
+          "listing",
+          "reported_user"
+        ]
+      },
+      "UpdateReportDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "under_review",
+              "resolved",
+              "dismissed"
+            ]
+          },
+          "resolution_note": {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "Admin action / resolution note"
+          }
+        },
+        "required": [
+          "status"
         ]
       }
     }
