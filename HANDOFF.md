@@ -13,16 +13,16 @@ checklist) and [docs/roadmap.md](docs/roadmap.md) (phase scope + exit criteria).
 |---|---|
 | Repository | `https://github.com/Kaushal-1925/RentTok-v2` |
 | Branch | `main` (tracking `origin/main`) |
-| Latest Phase code commit | `ace90d2 fix(api): align admin role route and document Phase 7 admin contracts` |
-| History | `22c6484` Phase 1 → `5cb3494` Phase 2 → `ef0195a` Phase 3 → `549933c` Phase 4 → `680bde5` Phase 5 → Phase 6 (`3202017`, `25a1155`, `c9156f7`, `22fb9d6`) → Phase 7 (`a3b4bb5`, `82ad563`, `68afcb8`, `d683e6c`, `ace90d2`) |
-| Current phase | **Phase 7 in progress — core modules implemented; integration tests/docs/verification gate pending** |
+| Latest Phase code commit | `0d7bc4e chore(contracts): regenerate OpenAPI spec for Phase 7 endpoints`; Phase 7 completion was pushed in atomic commits `fbcac4c`, `637adaa`, `0d7bc4e`, followed by docs |
+| History | `22c6484` Phase 1 → `5cb3494` Phase 2 → `ef0195a` Phase 3 → `549933c` Phase 4 → `680bde5` Phase 5 → Phase 6 (`3202017`, `25a1155`, `c9156f7`, `22fb9d6`) → Phase 7 (`a3b4bb5`, `82ad563`, `68afcb8`, `d683e6c`, `ace90d2`, `84fb038`, `e099ce6`, `10dfe61`, `fbcac4c`, `637adaa`, `0d7bc4e`) |
+| Current phase | **Phase 7 complete and fully verified (awaiting approval); Phase 8 blocked on Flutter toolchain; Phase 9 feasible hardening next** |
 | Working environment | WSL2 Ubuntu 26.04 arm64 on Windows 11 ARM64; repo on `/mnt/c/Users/sharm/OneDrive/Desktop/RentTok` (drvfs/OneDrive — slow I/O) |
 | Local infra | Native rootless Postgres 18 + PostGIS 3.6 (`127.0.0.1:54322`), Redis 8 (`127.0.0.1:6379`), GoTrue v2.200.0 (`127.0.0.1:9999`); API on `:3000` |
-| Verification baseline | Phase 6 full gate remains last full baseline; Phase 7 core code incremental typecheck passes; Phase 7 integration/unit tests, full lint, OpenAPI and build smoke pending (health integration attempt timed out/unavailable on this run) |
+| Verification baseline | Phase 7 full gate passed: typecheck clean, full ESLint clean, 29 unit suites / 157 tests, 11 integration suites / 140 tests, OpenAPI check up to date, `nest build` clean, compiled smoke passed (health 200, Phase 7 routes/docs, unauth admin 401, zero level-50 logs) |
 
 **Working rules from the user:**
 1. Work phase by phase. Each phase ends with a completion report (Implemented / Files / Architecture / Database / Testing / Current status / Known issues / Next phase) and **stops for approval** before the next phase.
-2. Make **small atomic commits** after each completed unit of work and **push to `origin main` after each crucial work chunk** (user directive; target **> 500 commits** by project end). Never create empty/meaningless commits; keep work genuinely granular (module → DTO → logic → tests → docs).
+2. Commit strategy: the user explicitly rescinded the >500-commit target ("Dont worry about the commits, no compulsion on 300+ commits just complete remaining works"). Keep work coherent; do not spend time on commit volume.
 3. Never commit `.env`, secrets, credentials, `.local-infra/`, `.data/`, build outputs or `node_modules` (already gitignored; only `.env.example` is tracked).
 4. Report only what was actually executed/verified on this machine; flag unavailable toolchains honestly.
 
@@ -188,6 +188,13 @@ Files: `src/notifications/{notifications.service.ts, notifications.controller.ts
 
 ## 7. Change log (newest first — append new entries at the top)
 
+### 2026-12-30 — Phase 7 completion: tests, docs, verification gate (`fbcac4c`, `637adaa`, `0d7bc4e`)
+- Added `apps/api/test/phase7.int-spec.ts` (8 integration tests) covering rent records, private receipts + expired signed URL 403 + disclaimer/no `verified` flag, reviews, reports/triage, admin users/suspend/GoTrue logout/reactivate/role/audit/stats, verification upload/queue/review/resubmit, disputed tenancy resolve. Added Phase 7 column/enum assertion in `test/database.int-spec.ts`.
+- Regenerated OpenAPI spec (Phase 7 routes/schemas now committed artifact) and fixed pre-existing lint errors in `admin.service.ts`, `maintenance.service.spec.ts`, `tenancies.service.ts`.
+- Updated `docs/api/specification.md`, `docs/runbook.md` (Phase 7 §6.5 + pipeline/testing/limitations), `docs/roadmap.md`, `docs/database/er-diagram.md`, `docs/architecture/overview.md`, `PROGRESS.md`, `HANDOFF.md`.
+- Verified: typecheck clean, full ESLint clean, 29 unit suites/157 tests, 11 integration suites/140 tests, OpenAPI check, `nest build`, compiled smoke (after applying Phase 7 migration to dev DB; zero error logs).
+- Phase 8 remains blocked (no Flutter/Dart toolchain; arm64 host has no native SDK); Phase 9 hardening next.
+
 ### 2026-12-30 — Phase 6: Messaging, realtime & notifications (`3202017`, `25a1155`, `c9156f7`, `22fb9d6`)
 - Added Socket.IO + Redis adapter deps and `RentokIoAdapter` / `configureWebSockets(app)`; authenticated `/chat`, `/applications`, `/notifications` gateways + `RealtimeAuthService` + `RealtimeBridgeService` consuming `rentok:realtime:events`.
 - Added notification REST endpoints (list/unread-count/read/read-all/preferences/device tokens) with DTO validation, preference helpers and ownership scoping.
@@ -231,15 +238,11 @@ Files: `src/notifications/{notifications.service.ts, notifications.controller.ts
 
 ---
 
-## 8. Next steps — Phase 7 continuation
+## 8. Next steps — Phase 8 (blocked) + Phase 9
 
-Implemented and pushed: Phase 7 schema migration (`a3b4bb5`), rent records (`82ad563`), reviews/reports/admin report triage (`68afcb8`), admin users/stats/audit/verification/disputes + maintenance (`d683e6c`), contract alignment (`ace90d2`). Current commit count at last update: 19.
-
-Remaining before Phase 7 completion:
-1. Add Phase 7 integration coverage: rent-record state machine/permissions/disclaimer + receipt storage, review eligibility/duplicates, report targets/admin triage, admin users/suspend GoTrue logout/role protection/stats/audit filters, verification upload/resubmission + signed URL expiry/review, disputed tenancy transitions + conflict/listing release, maintenance `tidyUp` retention boundary; update RLS/database tests for Phase 7 fields.
-2. Run targeted unit/integration suites, full lint, OpenAPI regeneration + `check-openapi.sh`, build + smoke; fix any issues found.
-3. Update `docs/api/specification.md` remaining Phase 7 sections, `docs/roadmap.md`, `docs/database/er-diagram.md` (verification/dispute columns, `verification-documents`/`rent-receipts` policies), `docs/runbook.md`, `docs/architecture/overview.md`, `PROGRESS.md`, `HANDOFF.md`; deliver Phase 7 completion report and stop for approval.
-4. Known new API decisions: optional `document_number` on verification submission stores last 4 only; admin role route accepts `POST` (spec) and `PATCH` alias; admin tenancy dispute allows `active|completed → disputed`; resolving to `active` re-checks overlap and marks listing occupied; maintenance deletes only read notifications older than 90 days.
+Phase 7 is complete and verified (awaiting approval). Recommended order:
+1. **Phase 8 (blocked on toolchain):** install a Flutter/Dart SDK on an x86_64 machine (or Windows-side Flutter with platform toolchains), then `flutter create --platforms=android,ios,web` in `apps/mobile`, generate Dart client from `packages/api-contracts/openapi.json`, implement app + tests per `docs/roadmap.md`. Do not fabricate/claim app artifacts on this arm64 host.
+2. **Phase 9 (feasible now):** security audit/IDOR sweep + checklist, rate-limit verification (buckets: global 120/min, auth 10/min, search 60/min, uploads 20/min), 10k-listing benchmark + `EXPLAIN ANALYZE` + index/N+1 fixes, env-gated Sentry reporter with PII scrubbing test, backup/restore scripts + tested local dump/restore, release/env matrix + final runbook/known issues.
 
 ## 9. Known issues / deferred items
 
@@ -247,12 +250,12 @@ Remaining before Phase 7 completion:
 - **Overlap pre-check inclusive vs DB `[)` range** — adjacent-day conflicts are conservatively rejected by app pre-check (consistent with Phase 4 accept + docs; deliberate).
 - **FCM cloud delivery not exercised locally:** push unit tests use injectable fetch/now and log-driver fallback; real `FCM_SERVICE_ACCOUNT_JSON` credentials and multi-instance Redis adapter fan-out are unverified in production-like environment.
 - **Socket.IO root namespace** is not explicitly rejected; only `/chat`, `/applications`, `/notifications` have gateways. Clients authenticate per namespace; `/chat` join/typing authorization is DB-checked.
-- **No Flutter/Dart toolchain** on this machine → no `flutter analyze`/`flutter test`, no Dart client generation, no APK/desktop builds.
+- **No Flutter/Dart toolchain** on this machine (aarch64 WSL; official Linux SDK is x64-only, no qemu-x86_64, Windows interop has no Flutter) → Phase 8 blocked; no `flutter analyze`/`flutter test`, no Dart client generation, no APK/IPA/web/desktop builds.
 - **Docker/Supabase CLI stack unverified** (no Docker/sudo); `.github/workflows/ci.yml` authored but not yet run on GitHub Actions (GoTrue not provisioned there; `gotrue.int-spec.ts` self-skips when unreachable).
 - **drvfs slowness** causes long test/build/startup times (compiled API can take ~3.5–4 min to listen); Jest prints a benign worker-leak warning; use generous timeouts and direct node binaries.
-- **Test DB** is reset by `test-integration.sh`; dev DB already has all four Prisma migrations applied (Phase 6 required no migration).
+- **Test DB** is reset by `test-integration.sh`; dev DB has all five Prisma migrations applied (`20261230000000_phase7_verification_and_disputes` applied during Phase 7 verification).
 - **`.env.example` tracked, `.env` ignored** — `SUPABASE_JWT_SECRET`/`STORAGE_SIGNING_SECRET` in `.env.example` are dev-only placeholders; never reuse in production.
-- **OpenAPI/Dart client:** `packages/api-client` does not exist yet; Dart generation is deferred until tooling exists.
+- **OpenAPI/Dart client:** `packages/api-client` does not exist yet; Dart generation is deferred until tooling exists. Phase 7 spec is regenerated and checked.
 - **No `media` BullMQ worker** yet (photo processing remains synchronous); `maintenance` queue now schedules `tidy-up` for read-notification retention.
 
 ## 10. Quick command reference

@@ -154,7 +154,7 @@ State machine: `pending → under_review | accepted | rejected | withdrawn | exp
 | POST | `/tenancies/:id/terminate` | participant | `{ reason }` trimmed 3–500 chars (else 400 `VALIDATION_ERROR`). From `active` (notification `Tenancy terminated`) or `pending_agreement` (cancel; notification `Tenancy cancelled`); other statuses → 400 `INVALID_STATE_TRANSITION`. Sets `tenancy_status='terminated'`, `terminated_at`, `termination_reason`; releases the listing `rented → active` when at least one active unit is free; notifies both parties; audit `tenancy.terminated` (reason, previous/status, `listing_status_change`); realtime. The other party may be notified without prior consent — one participant may terminate/cancel with a recorded reason. 200. |
 | POST | `/tenancies/:id/complete` | participant | `active` only (else 400 `INVALID_STATE_TRANSITION`). Sets `tenancy_status='completed'` and `end_date = LEAST(today UTC, planned end)` (or today when open-ended; a completed early ending may be on/before `start_date`). Releases the listing like terminate; both parties notified (`Tenancy completed`); audit `tenancy.completed`; realtime. Enables reviews (Phase 7). 200. |
 
-State machine: `pending_agreement → active` (both confirm) `| terminated` (cancel/expiry); `active → completed | terminated`. `disputed` and admin resolution transitions are reserved for Phase 7 admin tooling and are not implemented in Phase 5.
+State machine: `pending_agreement → active` (both confirm) `| terminated` (cancel/expiry); `active → completed | terminated`. Phase 7 adds admin-only `active|completed → disputed` (`POST /admin/tenancies/:id/dispute`) and `disputed → active|completed|terminated` (`POST /admin/tenancies/:id/resolve`); restoring `active` re-checks unit overlap and listing occupancy, while `completed|terminated` release the listing. `TenancyDto`/`TenancyDetailDto` expose `disputed_at` and `dispute_reason`.
 
 **Confirmation expiry job:** BullMQ scheduler `expiry:tenancies` enqueues job `expire-tenancies` every 10 minutes (in-process worker; disabled when `NODE_ENV=test` or `RENTOK_EXPORT=1`). `TenanciesService.expireUnconfirmedTenancies(now?)` terminates `pending_agreement` tenancies with `created_at <= now - TENANCY_CONFIRMATION_TTL_DAYS` (default 7) while either confirmation is null: `tenancy_status='terminated'`, `terminated_at=now`, `termination_reason='confirmation_expired'`; releases the listing if available; notifies both parties (`Tenancy confirmation expired`); audit `tenancy.expired` (actor null; metadata includes `cutoff` and `listing_status_change`); idempotent via conditional `updateMany`, returns the expired count. Realtime events are emitted after commit.
 
@@ -173,7 +173,7 @@ All endpoints under tenancy for creation/listing, top-level for item actions. Pa
 | POST | `/rent-records/:id/dispute` | participant who is **not** `reported_by` | `{ note (required) }`; `reported → disputed`. Reporter notified. |
 | POST | `/rent-records/:id/correct` | original reporter | `{ ...same fields as create, notes required }` → original `cancelled`, new record `reported` with `replaces_record_id`. Notifies counterpart. |
 
-No payment-collection/verification endpoints exist. Responses include `"verified": false`-equivalent semantics: `acknowledgement_status` + statement `"Rentok does not verify payments"` is rendered by clients; API never returns a `verified` flag.
+No payment-collection/verification endpoints exist. Every rent-record detail includes the verbatim `disclaimer`: `Rentok does not process, collect or guarantee rent payments. Payments happen directly between tenant and landlord. Records here are self-reported and are not independently verified.` The API never returns a `verified` flag; status is limited to `acknowledgement_status` (`reported|acknowledged|disputed|cancelled`). `receipt_url` is a 300 s signed URL; private `rent-receipts` objects are only reachable through it. A `POST /rent-records/:id/correct` response is `200` with the replacement record (`replaces_record_id` set); the original row becomes `cancelled`.
 
 ## 10. Conversations & messages
 
@@ -243,8 +243,8 @@ Socket.IO namespace `/notifications`: server emits `notification:new` to `user:{
 | POST | `/admin/listings/:id/approve` | 200 owner DTO; `pending_review → active` (sets `published_at`, clears `requires_review`/`rejection_reason`). |
 | POST | `/admin/listings/:id/reject` | 200 owner DTO; `{ reason }` 3–500 chars required; `pending_review → rejected` (sets `rejection_reason`, clears `published_at`). |
 | POST | `/admin/listings/:id/archive` | 200 owner DTO; emergency takedown `{ reason }` 3–500 chars; any non-archived → `archived` (400 `INVALID_STATE_TRANSITION` when already archived); audit `listing.archived` with `by: admin`. |
-| GET | `/admin/verifications` | Queue of profiles with `verification_status='pending'`. |
-| POST | `/admin/verifications/:userId/review` | `{ decision: "verified"\|"rejected", note? }`; views documents through short-lived signed URLs only. |
+| GET | `/admin/verifications` | Pending verification queue, oldest submission first, cursor paginated. Each item includes a fresh 300 s signed `document_url` for the private `verification-documents` object (never a public URL). |
+| POST | `/admin/verifications/:userId/review` | `{ decision: "verified"\|"rejected", note? }`; only pending profiles; audits `verification.reviewed` and notifies the user (`account_action`). Documents are viewed through short-lived signed URLs only. |
 | GET | `/admin/reports` | Filter `status, reason`; cursor. |
 | PATCH | `/admin/reports/:id` | `{ status: "under_review"\|"resolved"\|"dismissed", resolution_note? }`; may chain suspend/archive actions manually. |
 | GET | `/admin/audit-logs` | Filters `actor_id, resource_type, resource_id, action, from, to`; cursor `(created_at DESC, id DESC)`. |
@@ -258,7 +258,7 @@ Every admin mutation runs in a transaction with its `audit_logs` insert. Admin r
 
 | Method | Path | Auth | Notes |
 |---|---|---|---|
-| POST | `/profiles/me/verification` | auth | Submit/resubmit a verification request as multipart `document_type` (`aadhaar`\|`pan`\|`passport`\|`driving_license`), `document` (PDF/JPG/PNG ≤ 15 MB, stored privately under `verification-documents/{userId}/{uuid}.{ext}`), and optional `document_number` (only the last 4 alphanumeric characters are stored). Sets `verification_status='pending'`, clears prior review metadata, replaces the previous document after commit, and rejects resubmission once `verified` (400). 200 `MyProfileDto`; audit `verification.submitted`. |
+| POST | `/profiles/me/verification` | auth | Submit/resubmit a verification request as multipart `document_type` (`aadhaar`\|`pan`\|`passport`\|`driving_license`), `document` (PDF/JPG/PNG ≤ 15 MB, stored privately under `verification-documents/{userId}/{uuid}.{ext}`), and optional `document_number` (only the last 4 alphanumeric characters are stored). Sets `verification_status='pending'`, clears prior review metadata, replaces the previous document after commit, and rejects resubmission once `verified` (400). 200 `MyProfileDto`; audit `verification.submitted`. `MyProfileDto` exposes `verification_document_type`, `verification_document_last4`, `verification_submitted_at`, `verification_reviewed_at` and `verification_review_note`; admin user detail exposes the same metadata. |
 
 ## 17. Realtime event payloads (Socket.IO)
 

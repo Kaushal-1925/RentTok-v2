@@ -6,10 +6,10 @@ Phase-wise, stepwise status of the Rentok build. Update this file after every wo
 - `[ ]` not started / remaining
 - `[~]` partially done or deliberately deferred (details in the item)
 
-**Last updated:** 2026-12-30 (Phase 7 core implementation; integration tests/docs pending)
+**Last updated:** 2026-12-30 (Phase 7 complete and verified awaiting approval; Phase 8 toolchain blocked, Phase 9 next)
 **Remote:** `https://github.com/Kaushal-1925/RentTok-v2` (`main`, tracking `origin/main`)
-**Current phase:** Phase 7 in progress — rent records, reviews, reports, admin users/stats/audit/verification/disputes and maintenance implemented; Phase 7 integration tests + docs pending
-**Verified baseline:** see [HANDOFF.md](HANDOFF.md) §6 — typecheck + full lint clean, 24 unit suites / 142 tests, 10 integration suites / 131 tests, OpenAPI check, build + compiled smoke.
+**Current phase:** Phase 7 complete awaiting approval — all core code, integration/database/unit tests, docs, OpenAPI and verification gate done
+**Verified baseline:** see [HANDOFF.md](HANDOFF.md) §6 — typecheck + full lint clean, 29 unit suites / 157 tests, 11 integration suites / 140 tests, OpenAPI check, build + compiled smoke. Phase 8 has no Flutter/Dart toolchain on this machine; Phase 9 pending.
 
 ---
 
@@ -112,9 +112,9 @@ Phase-wise, stepwise status of the Rentok build. Update this file after every wo
 - [x] Docs updated (`docs/api/specification.md` §10/§13/§17, `docs/runbook.md` §5/§6.2/§6.4, `docs/architecture/overview.md` §8–§10, `docs/roadmap.md` Phase 6), OpenAPI regenerated + `check-openapi.sh` passed, DTO schema name collision fixed (`NotificationDeliveryPreferencesDto`)
 - [x] Verification: typecheck clean, full lint clean, 24 unit suites / 142 tests, 10 integration suites / 131 tests, `nest build` clean, compiled smoke passed (`/health/ready`, OpenAPI notification routes, unauthenticated notifications 401, bridge/worker/schedulers logged)
 - [x] Phase 6 committed (`3202017` deps, `25a1155` notifications REST + push, `c9156f7` realtime gateways, `22fb9d6` DTO schema fix) and pushed to `RentTok-v2`
-- [ ] Approval to proceed to Phase 7
+- [x] Approval to proceed to Phase 7
 
-## Phase 7 — Rent records, trust & moderation — IN PROGRESS
+## Phase 7 — Rent records, trust & moderation — COMPLETE (awaiting approval)
 
 **Exit criteria:** critical scenarios 6, 7, 8 tested; review eligibility tests; admin authorization tests (non-admin 403, admin mutations audited); signed URL expiry tests; rent-record state machine tests.
 
@@ -129,9 +129,14 @@ Phase-wise, stepwise status of the Rentok build. Update this file after every wo
 - [x] Admin audit viewer `GET /admin/audit-logs` (filters actor_id/resource_type/resource_id/action/from/to, cursor) and complete `GET /admin/stats` (users/listings/applications/tenancies/reports/new_7d)
 - [x] Admin `disputed` tenancy transitions/resolution (`active|completed → disputed`; resolve to `active|terminated|completed`; audited)
 - [x] Maintenance jobs tidy-up (BullMQ `maintenance` queue, `tidy-up` scheduled hourly; deletes only read notifications older than 90 days)
-- [ ] RLS/database updates for new storage buckets/policies/objects; tests for critical scenarios 6/7/8, review eligibility, admin authorization/audit, signed URL expiry, rent-record state machine, verification flow; docs/OpenAPI; verification gate; completion report
+- [x] Database coverage for Phase 7 columns/enum and existing RLS assertions for all 18 tables; private `rent-receipts`/`verification-documents` buckets already defined in `0002_storage.sql`
+- [x] Integration coverage: `test/phase7.int-spec.ts` (8 tests — rent-record state machine/disclaimer/no `verified` flag/private receipt signed URL + expired URL 403/outsider 404, reviews eligibility/duplicate/public list, reports targets/triage, admin users/suspend API block/reactivate/role/audit/stats, verification upload/signed URL/review/resubmit 400, disputed tenancy open/resolve)
+- [x] Fixed pre-existing lint errors found by Phase 7 gate (`admin.service.ts` unnecessary assertion, `maintenance.service.spec.ts` unsafe `any`, `tenancies.service.ts` useless assignment)
+- [x] Docs/OpenAPI: regenerated `packages/api-contracts/openapi.json` + `check-openapi.sh`; updated `docs/api/specification.md`, `docs/runbook.md` (§4/§5/§6.5), `docs/roadmap.md`, `docs/database/er-diagram.md`, `docs/architecture/overview.md`, `PROGRESS.md`, `HANDOFF.md`
+- [x] Verification gate: typecheck clean, full ESLint clean, 29 unit suites / 157 tests, 11 integration suites / 140 tests, OpenAPI check up to date, `nest build` clean, compiled smoke (`/health/ready` 200, admin route mapped, `/docs/openapi.json` Phase 7 paths, unauthenticated admin 401, zero error-level logs); applied Phase 7 migration to dev DB
+- [x] Phase 7 completion report delivered and pushed in atomic commits (`fbcac4c` lint fixes, `637adaa` integration tests, `0d7bc4e` OpenAPI, docs commit)
 
-## Phase 8 — Flutter application completion — pending (toolchain constraint)
+## Phase 8 — Flutter application completion — BLOCKED (no Flutter/Dart toolchain; no x64 emulation on arm64 host)
 
 **Required targets:** Android, iOS and Web (Flutter web as the website), plus optional desktop. **Exit criteria:** unit + widget tests for reducers/providers/key widgets; responsive layout tests at 360×800, 800×1280, 1440×900; navigation tests; API integration tests where Flutter tooling available; platform build/run instructions verified where toolchains exist. Device/store artifacts require external toolchains/accounts (Android Studio/SDK, Xcode + Apple Developer, web hosting) — report honestly, do not claim artifacts.
 
@@ -175,6 +180,6 @@ Phase-wise, stepwise status of the Rentok build. Update this file after every wo
 - [x] `PROGRESS.md` (this file) created — phase-wise/stepwise done + pending
 - [x] `HANDOFF.md` created — change log, architecture/decisions, gotchas, continuation guide
 - [ ] Keep `PROGRESS.md` + `HANDOFF.md` updated after every work chunk
-- [ ] Make small atomic commits per completed unit of work; commit and push every minute while actively working (repo target: > 500 commits by project end)
+- [~] Commit strategy: user rescinded the >500-commit target; do not spend time on commit volume
 - [ ] Re-run the full verification gate (typecheck, full lint, unit, full integration, OpenAPI check, build + smoke) before each phase completion report
 - [ ] Verify `.github/workflows/ci.yml` on GitHub-hosted runners when possible (currently authored, unrun; GoTrue self-skip documented)
