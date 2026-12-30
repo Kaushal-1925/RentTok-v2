@@ -67,6 +67,12 @@ erDiagram
         bool phone_verified
         bool email_verified
         enum verification_status "unverified|pending|verified|rejected"
+        enum verification_document_type "aadhaar|pan|passport|driving_license"
+        text verification_document_path
+        varchar verification_document_last4 "last 4 chars only"
+        timestamptz verification_submitted_at
+        timestamptz verification_reviewed_at
+        text verification_review_note
         timestamptz created_at
         timestamptz updated_at
     }
@@ -181,6 +187,8 @@ erDiagram
         text agreement_document_path
         enum agreement_status "not_uploaded|uploaded|signed"
         enum tenancy_status "pending_agreement|active|completed|terminated|disputed"
+        timestamptz disputed_at
+        text dispute_reason
         timestamptz tenant_confirmed_at
         timestamptz landlord_confirmed_at
         timestamptz activated_at

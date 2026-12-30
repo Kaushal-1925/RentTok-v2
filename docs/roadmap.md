@@ -66,7 +66,9 @@ No application code written. No repository scaffolding yet.
 
 **Exit criteria:** critical scenario 10 + unauthorized conversation history tested; multi-client integration test (two socket clients, third unauthorized client rejected); reconnect test (missed events recovered via REST); push driver unit test.
 
-## Phase 7 — Rent records, trust & moderation
+## Phase 7 — Rent records, trust & moderation — IN PROGRESS
+
+**Delivered (2026-12-30):** Phase 7 migration (`20261230000000_phase7_verification_and_disputes`); rent-records state machine/endpoints with private receipts, disclaimer, notifications, realtime, audit and unit tests; reviews create/listing/user listings with eligibility/duplicate rules; reports create/my/admin triage; admin users list/detail/suspend/reactivate/role (`POST`, `PATCH` alias), GoTrue logout on suspend, audit viewer, stats; verification upload/resubmit + private admin queue/review with 300 s signed URLs; admin tenancy dispute/resolve transitions with overlap/listing-release rules; maintenance BullMQ `maintenance:tidy`/`tidy-up` deleting only read notifications older than 90 days; docs/API contract alignment and progress/handoff updates. Remaining: Phase 7 integration/RLS tests, full lint/OpenAPI/build verification and completion report.
 
 **Scope:** rent-records endpoints (create with optional receipt upload, list, get, acknowledge, dispute, correct) with state machine + role rules; disclaimer copy enforced in DTO/docs; reviews (create with eligibility rules, listing/user review lists); reports (create, admin queue/update); admin users management (suspend/reactivate/role change), verification queue + private document upload/review; audit-log viewer; stats; `admin` module guards + tests; `maintenance` jobs tidy-up.
 
