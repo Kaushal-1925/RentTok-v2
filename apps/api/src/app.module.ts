@@ -22,6 +22,7 @@ import { NotificationsModule } from './notifications/notifications.module';
 import { RealtimeModule } from './realtime/realtime.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { ProfilesModule } from './profiles/profiles.module';
+import { RentRecordsModule } from './rent-records/rent-records.module';
 import { SearchModule } from './search/search.module';
 import { StorageModule } from './storage';
 import { TenanciesModule } from './tenancies/tenancies.module';
@@ -111,6 +112,7 @@ function buildThrottlerOptions(config: AppConfigService): ThrottlerModuleOptions
     VisitsModule,
     ApplicationsModule,
     TenanciesModule,
+    RentRecordsModule,
     ConversationsModule,
     JobsModule,
     AdminModule,
