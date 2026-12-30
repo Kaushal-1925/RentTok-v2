@@ -3,7 +3,7 @@ import { Logger as NestLogger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { Logger as PinoLogger } from 'nestjs-pino';
 import { AppModule } from './app.module';
-import { configureApp } from './bootstrap';
+import { configureApp, configureWebSockets } from './bootstrap';
 import { AppConfigService } from './common/config/app-config.service';
 import { loadEnvFiles } from './common/config/load-env';
 
@@ -12,6 +12,7 @@ async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule, { bufferLogs: true });
   app.useLogger(app.get(PinoLogger));
   configureApp(app);
+  configureWebSockets(app);
   app.enableShutdownHooks();
 
   const config = app.get(AppConfigService);

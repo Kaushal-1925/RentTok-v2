@@ -8,6 +8,7 @@ import {
   EnvelopeInterceptor,
   flattenValidationErrors,
 } from './common/http';
+import { RentokIoAdapter } from './realtime/rentok-io.adapter';
 
 export const GLOBAL_PREFIX = 'api/v1';
 export const PREFIX_EXCLUDED_ROUTES = ['health/live', 'health/ready'];
@@ -50,6 +51,12 @@ export function configureApp(app: INestApplication): void {
     const document = createOpenApiDocument(app);
     SwaggerModule.setup('docs', app, document, { jsonDocumentUrl: 'docs/openapi.json' });
   }
+}
+
+/** Installs the Socket.IO adapter; call before `app.init()`/`app.listen()`. */
+export function configureWebSockets(app: INestApplication): void {
+  const config = app.get(AppConfigService);
+  app.useWebSocketAdapter(new RentokIoAdapter(app, config));
 }
 
 export function createOpenApiDocument(app: INestApplication): OpenAPIObject {
