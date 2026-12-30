@@ -5,8 +5,10 @@ import {
   HttpCode,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Query,
+  UseGuards,
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
@@ -15,21 +17,29 @@ import {
   ApiParam,
   ApiTags,
 } from '@nestjs/swagger';
-import { CurrentUser, type AuthenticatedUser } from '../common/auth';
+import { AdminGuard, CurrentUser, type AuthenticatedUser } from '../common/auth';
 import { Paginated, RequestId } from '../common/http';
 import { OwnerListingDto } from '../listings/dto/listing-responses.dto';
 import { ListingsService } from '../listings/listings.service';
 import { AdminTenanciesQueryDto, TenancyDto } from '../tenancies/dto/tenancies.dto';
 import { TenanciesService } from '../tenancies/tenancies.service';
+import {
+  AdminReportDto,
+  AdminReportsQueryDto,
+  UpdateReportDto,
+} from '../reports/dto/reports.dto';
+import { ReportsService } from '../reports/reports.service';
 import { AdminListingsQueryDto, AdminReasonDto } from './dto/admin-requests.dto';
 
 @ApiTags('admin')
 @ApiBearerAuth('supabase-jwt')
+@UseGuards(AdminGuard)
 @Controller('admin')
 export class AdminController {
   constructor(
     private readonly listings: ListingsService,
     private readonly tenancies: TenanciesService,
+    private readonly reports: ReportsService,
   ) {}
 
   @Get('listings')
@@ -99,5 +109,34 @@ export class AdminController {
     @RequestId() requestId?: string,
   ): Promise<OwnerListingDto> {
     return this.listings.adminArchive(user, id, dto.reason, requestId);
+  }
+
+  @Get('reports')
+  @ApiOperation({ summary: 'Moderation report queue (filter by status/reason), newest first' })
+  @ApiOkResponse({
+    type: AdminReportDto,
+    isArray: true,
+    description: 'Cursor-paginated admin report DTOs inside { data, meta }',
+  })
+  listReports(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query() query: AdminReportsQueryDto,
+  ): Promise<Paginated<AdminReportDto>> {
+    return this.reports.adminList(user, query);
+  }
+
+  @Patch('reports/:id')
+  @ApiParam({ name: 'id', format: 'uuid' })
+  @ApiOperation({
+    summary: 'Triage a report: open -> under_review -> resolved | dismissed with an action note',
+  })
+  @ApiOkResponse({ type: AdminReportDto })
+  updateReport(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() dto: UpdateReportDto,
+    @RequestId() requestId?: string,
+  ): Promise<AdminReportDto> {
+    return this.reports.adminUpdate(user, id, dto, requestId);
   }
 }

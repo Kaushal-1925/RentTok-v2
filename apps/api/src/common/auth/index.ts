@@ -1,4 +1,5 @@
 export * from './authenticated-user';
+export * from './admin.guard';
 export * from './app-throttler.guard';
 export * from './auth.decorators';
 export * from './jwt-auth.guard';
